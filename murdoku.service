@@ -1,0 +1,9 @@
+[Unit]
+Description=Murdoku static server (~/claude/murdoku)
+After=network.target
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8771 --bind 127.0.0.1 --directory /home/deck/claude/murdoku
+Restart=on-failure
+Nice=10
+[Install]
+WantedBy=default.target

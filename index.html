@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1a24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Murdoku</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🔎 Murdoku</h1>
+  <button id="rulesBtn" class="ghost">Règles</button>
+</header>
+
+<nav id="picker" aria-label="Choix de l'énigme"></nav>
+
+<main>
+  <section id="caseHead">
+    <h2 id="title"></h2>
+    <p id="intro"></p>
+  </section>
+
+  <section id="boardWrap">
+    <div id="board" role="grid"></div>
+  </section>
+
+  <section id="tools">
+    <div id="people" aria-label="Personnes"></div>
+    <div class="row">
+      <button id="modeBtn" class="toggle" aria-pressed="false">✖ Marquer</button>
+      <button id="checkBtn" class="primary">Vérifier</button>
+      <button id="hintBtn">💡 Indice</button>
+      <button id="undoBtn">↶</button>
+      <button id="resetBtn">Effacer</button>
+    </div>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section id="cluesWrap">
+    <h3>Témoignages et constatations</h3>
+    <p class="small">Touchez un indice pour le barrer.</p>
+    <ul id="clues"></ul>
+  </section>
+
+  <section id="legendWrap">
+    <h3>Légende</h3>
+    <div id="legend"></div>
+  </section>
+</main>
+
+<dialog id="rules">
+  <h3>Règles du Murdoku</h3>
+  <ul>
+    <li>Le plan de la maison est une grille découpée en <b>pièces</b> (bordures épaisses).</li>
+    <li>Chaque <b>ligne</b> et chaque <b>colonne</b> contient <b>exactement une personne</b>.</li>
+    <li>Personne ne peut se tenir sur un meuble <b>bloquant</b> (table, plante, étagère, piano). On peut en revanche être sur une <b>chaise</b>, un <b>lit</b> ou un <b>tapis</b>.</li>
+    <li>« Juste à côté » d'un objet : sur une case voisine horizontalement ou verticalement.</li>
+    <li>Le nord est en haut, l'ouest à gauche.</li>
+    <li>La victime n'était pas seule : elle se trouvait dans une pièce avec <b>exactement une autre personne</b>, le <b>meurtrier</b>.</li>
+    <li>Placez tout le monde grâce aux indices, puis désignez le coupable.</li>
+  </ul>
+  <h4>Commandes</h4>
+  <ul>
+    <li>Choisissez une personne, puis touchez une case pour l'y placer. Retouchez-la pour la retirer.</li>
+    <li>Mode <b>✖ Marquer</b> : barrez les cases où personne ne peut être.</li>
+  </ul>
+  <form method="dialog"><button class="primary">Compris</button></form>
+</dialog>
+
+<dialog id="accuse">
+  <h3>Tout le monde est à sa place ✅</h3>
+  <p id="accuseText"></p>
+  <div id="accuseBtns"></div>
+  <p id="accuseResult"></p>
+  <form method="dialog"><button>Fermer</button></form>
+</dialog>
+
+<script src="puzzles.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
