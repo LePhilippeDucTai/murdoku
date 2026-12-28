@@ -79,6 +79,7 @@ Le niveau dit quel raisonnement il faut :
     <td align="center"><img src="docs/captures/liste.png" width="200" alt="La liste des témoignages agrandie, le plan visible derrière"><br><sub>La liste se tire vers le haut, le plan reste visible derrière</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/captures/notes.png" width="200" alt="Plusieurs suspects notés sur une même case"><br><sub>Les suspects possibles se notent case par case</sub></td>
     <td align="center"><img src="docs/captures/accusation.png" width="200" alt="Le moment d'accuser"><br><sub>Tout le monde est placé : qui a tué ?</sub></td>
     <td align="center"><img src="docs/captures/verdict.png" width="200" alt="Le coupable démasqué, sa pièce éclairée sur le plan"><br><sub>Le verdict, avec la pièce du crime sous les yeux</sub></td>
     <td align="center"><img src="docs/captures/nuit.png" width="200" alt="Une enquête en thème sombre"><br><sub>Le jeu suit le thème sombre du téléphone</sub></td>
@@ -160,6 +161,8 @@ Le détail (tests, compilation Android et iOS, organisation du code) est dans
 | La retirer | Faites-la glisser hors du plan, ou touchez-la deux fois |
 | Exclure une case | Appui long sur la case : une croix apparaît |
 | Exclure plusieurs cases | Outil **Croix**, puis glissez le doigt sur le plan |
+| Noter plusieurs suspects sur une case | Outil **Notes** : touchez la case, puis chaque personne qui a pu s'y tenir |
+| Noter les cases possibles d'une personne | Outil **Notes** : touchez la personne, puis les cases, ou glissez le doigt dessus |
 | Lire un témoignage sur le plan | Touchez-le : les cases qu'il autorise s'éclairent |
 | Lire la liste en grand, sur téléphone | Tirez son en-tête vers le haut : le plan reste visible derrière |
 | Classer un témoignage exploité | Cochez-le : il est barré |
@@ -167,7 +170,7 @@ Le détail (tests, compilation Android et iOS, organisation du code) est dans
 | Vous débloquer | **Vérifier** compte les erreurs, **Indice** place une personne |
 
 Le jeu pâlit les lignes et les colonnes déjà occupées, relie d'un trait rouge deux personnes qui
-se gênent, et retient tout après chaque coup : positions, croix, témoignages barrés et
+se gênent, et retient tout après chaque coup : positions, croix, notes, témoignages barrés et
 chronomètre. On peut fermer l'application au milieu d'une enquête et la retrouver telle quelle.
 
 **Le mobilier compte.** « Juste à côté » d'un meuble veut dire sur une case qui le touche par un
@@ -178,7 +181,7 @@ s'asseoir sur une chaise, s'allonger sur un lit, se tenir sur un tapis.
 
 - **`app/`** : l'application, écrite en [Flutter](https://flutter.dev). Le plan et son mobilier
   sont dessinés à la main dans un `CustomPainter`, les règles vivent à part de l'interface, et
-  120 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
+  129 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
 - **`gen.mjs`** : le générateur d'affaires. Il tire un plan, un mobilier et une solution, rédige
   les témoignages qui la décrivent, puis retire tous ceux dont on peut se passer sans que la
   solution cesse d'être unique. `node gen.mjs --app app/assets/puzzles.json` réécrit les trente

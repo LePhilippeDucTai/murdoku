@@ -13,11 +13,13 @@ murderer is the only person who shares the victim's room.
 - Tap a person, then a cell, or drag the person onto the plan. Drag them off the plan to take
   them back.
 - Long-press a cell to cross it out. The "Croix" tool crosses out several cells in one stroke.
+- With the "Notes" tool, tap a cell then everyone who may have stood there, or a person then the
+  cells where they may have stood.
 - Tap a statement to see the cells it allows on the plan; strike it out once it is used. On a
   phone, pull the header of the list up to read it over the plan.
 - "Vérifier" counts the people that are misplaced, "Indice" places one person.
 
-Progress, crossed-out cells and the clock are saved on the device after every move.
+Progress, crossed-out cells, notes and the clock are saved on the device after every move.
 
 ## Building
 

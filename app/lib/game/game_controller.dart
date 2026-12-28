@@ -15,6 +15,9 @@ class GameMessage {
   final Tone tone;
 }
 
+/// What a touch on the plan does instead of placing someone.
+enum PlanTool { cross, note }
+
 /// The state of the case being played and every move the player can make on it.
 class GameController extends ChangeNotifier {
   GameController(this.store, this.puzzle, {Random? random})
@@ -34,8 +37,14 @@ class GameController extends ChangeNotifier {
   /// Person picked in the tray, to be placed by the next tap on the plan.
   int? selected;
 
-  /// When on, a tap crosses a cell out instead of placing someone.
-  bool markMode = false;
+  /// The tool in hand, or null when a tap places people.
+  PlanTool? tool;
+  bool get crossing => tool == PlanTool.cross;
+  bool get noting => tool == PlanTool.note;
+
+  /// Cell whose candidates are being noted: while it is set, a tap on someone in the tray adds
+  /// them to it or takes them off.
+  int? notedCell;
 
   /// Clue whose allowed cells are shown on the plan.
   int? focusedClue;
@@ -60,6 +69,24 @@ class GameController extends ChangeNotifier {
     }
     return null;
   }
+
+  /// The notes worth showing: a cell that is taken and a person who is placed have none. They
+  /// are kept all the same, and come back when that person leaves the plan.
+  Map<int, List<int>> get openNotes {
+    final taken = positions.values.toSet();
+    return {
+      for (final e in progress.notes.entries)
+        if (!taken.contains(e.key) &&
+            e.value.any((p) => !positions.containsKey(p)))
+          e.key: [
+            for (final p in e.value)
+              if (!positions.containsKey(p)) p,
+          ]..sort(),
+    };
+  }
+
+  bool isNoted(int cell, int person) =>
+      progress.notes[cell]?.contains(person) ?? false;
 
   Set<int> get conflicts => peopleInConflict(puzzle, positions);
 
@@ -94,24 +121,89 @@ class GameController extends ChangeNotifier {
 
   void select(int? person) {
     if (solved) return;
+    if (noting && person != null) {
+      _selectForNotes(person);
+      return;
+    }
     selected = selected == person ? null : person;
-    if (selected != null) markMode = false;
+    if (selected != null) tool = null;
     store.tick();
     notifyListeners();
   }
 
-  void toggleMarkMode() {
+  void toggleTool(PlanTool picked) {
     if (solved) return;
-    markMode = !markMode;
-    if (markMode) selected = null;
+    tool = tool == picked ? null : picked;
+    notedCell = null;
+    message = null;
+    if (crossing) selected = null;
+    if (noting) {
+      // Someone who is already on the plan has no candidate cells left to note.
+      if (positions.containsKey(selected)) selected = null;
+      _adviseNotes();
+    }
     store.tick();
     notifyListeners();
+  }
+
+  /// Notes can be taken from either end: a cell then the people who may have stood there, or a
+  /// person then the cells where they may have stood.
+  void _selectForNotes(int person) {
+    final cell = notedCell;
+    if (positions.containsKey(person)) {
+      _say(
+        '${puzzle.people[person].firstName} est d\u00e9j\u00e0 sur le plan.',
+      );
+      notifyListeners();
+    } else if (cell != null) {
+      setNote(cell, person, !isNoted(cell, person), remember: true);
+    } else {
+      selected = selected == person ? null : person;
+      _adviseNotes();
+      store.tick();
+      notifyListeners();
+    }
+  }
+
+  void _tapForNotes(int cell) {
+    final occupant = personAt(cell);
+    final person = selected;
+    if (occupant != null) {
+      _say(
+        '${puzzle.people[occupant].firstName} occupe d\u00e9j\u00e0 cette case.',
+      );
+      notifyListeners();
+    } else if (puzzle.isBlocked(cell)) {
+      _refuse(cell);
+    } else if (person != null) {
+      setNote(cell, person, !isNoted(cell, person), remember: true);
+    } else {
+      notedCell = notedCell == cell ? null : cell;
+      _adviseNotes();
+      store.tick();
+      notifyListeners();
+    }
+  }
+
+  void _adviseNotes() {
+    final cell = notedCell, person = selected;
+    _say(
+      cell != null
+          ? 'Qui a pu se tenir en ${puzzle.cellName(cell)}\u00a0?'
+          : person != null
+          ? 'O\u00f9 ${puzzle.people[person].firstName} a-t-${puzzle.people[person].feminine ? 'elle' : 'il'} pu se tenir\u00a0?'
+          : 'Touchez une case, puis les personnes qui ont pu s\u2019y tenir.',
+    );
   }
 
   void tapCell(int cell) {
     if (solved) return;
+    if (noting) {
+      _tapForNotes(cell);
+      return;
+    }
     final occupant = personAt(cell);
-    if (markMode) {
+    if (crossing) {
       if (occupant == null) {
         setMark(cell, !progress.marks.contains(cell), remember: true);
       }
@@ -151,13 +243,8 @@ class GameController extends ChangeNotifier {
   /// back to the tray. Returns false when nobody can stand on [cell].
   bool place(int person, int cell) {
     if (solved) return false;
-    final blocker = puzzle.furniture[cell];
-    if (blocker != null && blocker.blocking) {
-      refusedCell = cell;
-      refusals++;
-      _say('Impossible de se tenir sur ${_withArticle(blocker)}.', Tone.bad);
-      store.buzz();
-      notifyListeners();
+    if (puzzle.isBlocked(cell)) {
+      _refuse(cell);
       return false;
     }
     final from = positions[person];
@@ -189,6 +276,18 @@ class GameController extends ChangeNotifier {
     return true;
   }
 
+  /// Says why nobody can stand on [cell].
+  void _refuse(int cell) {
+    refusedCell = cell;
+    refusals++;
+    _say(
+      'Impossible de se tenir sur ${_withArticle(puzzle.furniture[cell]!)}.',
+      Tone.bad,
+    );
+    store.buzz();
+    notifyListeners();
+  }
+
   void remove(int person) {
     if (solved || !positions.containsKey(person)) return;
     progress.remember();
@@ -201,24 +300,49 @@ class GameController extends ChangeNotifier {
   }
 
   /// Sets or clears the cross on [cell]. [remember] is false while a finger paints several
-  /// cells in one stroke: the stroke is a single step to undo, recorded by [beginMarkStroke].
+  /// cells in one stroke: the stroke is a single step to undo, recorded by [beginStroke].
+  /// A crossed cell holds nobody, so it loses its notes.
   void setMark(int cell, bool on, {bool remember = false}) {
     if (solved || personAt(cell) != null || puzzle.isBlocked(cell)) return;
     if (progress.marks.contains(cell) == on) return;
     if (remember) progress.remember();
     on ? progress.marks.add(cell) : progress.marks.remove(cell);
+    if (on) progress.notes.remove(cell);
     message = null;
     store.tick();
     _commit();
   }
 
-  void beginMarkStroke() => progress.remember();
+  /// Notes that [person] may have stood on [cell], or takes the note back. [remember] is as in
+  /// [setMark]. A cell where someone may stand is no longer crossed out.
+  void setNote(int cell, int person, bool on, {bool remember = false}) {
+    if (solved || personAt(cell) != null || puzzle.isBlocked(cell)) return;
+    if (positions.containsKey(person) || isNoted(cell, person) == on) return;
+    if (remember) progress.remember();
+    final notes = progress.notes;
+    if (on) {
+      (notes[cell] ??= {}).add(person);
+      progress.marks.remove(cell);
+    } else {
+      notes[cell]!.remove(person);
+      if (notes[cell]!.isEmpty) notes.remove(cell);
+    }
+    _adviseNotes();
+    store.tick();
+    _commit();
+  }
+
+  void beginStroke() => progress.remember();
 
   void undo() {
     if (solved || !progress.undo()) return;
     wrongPeople = {};
-    selected = null;
     message = null;
+    if (noting) {
+      _adviseNotes();
+    } else {
+      selected = null;
+    }
     store.tap();
     _commit();
   }
@@ -316,7 +440,7 @@ class GameController extends ChangeNotifier {
     }
     progress.solved = true;
     selected = null;
-    markMode = false;
+    tool = null;
     focusedClue = null;
     message = null;
     _commit();
@@ -328,7 +452,8 @@ class GameController extends ChangeNotifier {
     progress = store.progressOf(puzzle);
     clock.value = 0;
     selected = null;
-    markMode = false;
+    tool = null;
+    notedCell = null;
     focusedClue = null;
     wrongPeople = {};
     message = null;
@@ -381,6 +506,12 @@ class GameController extends ChangeNotifier {
       message = GameMessage(text, tone);
 
   void _commit() {
+    if (noting) {
+      // A move made meanwhile may have settled what was being noted.
+      if (notedCell != null && personAt(notedCell!) != null) notedCell = null;
+      if (positions.containsKey(selected)) selected = null;
+      if (allPlaced) tool = null;
+    }
     store.saveProgress(puzzle);
     notifyListeners();
   }

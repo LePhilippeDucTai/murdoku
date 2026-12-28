@@ -50,10 +50,12 @@ class DragState extends ChangeNotifier {
   }
 
   void end() {
-    final p = person, cell = hoverCell;
+    final p = person, cell = hoverCell, fromBoard = this.fromBoard;
     cancel();
     if (p == null) return;
-    if (cell != null) {
+    if (cell != null && !fromBoard && game.noting) {
+      game.setNote(cell, p, true, remember: true);
+    } else if (cell != null) {
       game.place(p, cell);
     } else if (fromBoard) {
       game.remove(p);
@@ -87,7 +89,7 @@ class _BoardViewState extends State<BoardView> {
   /// Cells a room name runs over: whoever stands there stands lower, clear of the name.
   Set<int> _named = const {};
 
-  /// While a finger paints crosses: whether the stroke adds or clears them.
+  /// While a finger paints crosses or notes: whether the stroke adds or clears them.
   bool? _painting;
 
   GameController get game => widget.game;
@@ -125,11 +127,16 @@ class _BoardViewState extends State<BoardView> {
     final cell = _cellAt(d.localPosition);
     if (cell == null || game.solved) return;
     final occupant = game.personAt(cell);
-    if (game.markMode) {
+    if (game.crossing) {
       if (occupant != null || game.puzzle.isBlocked(cell)) return;
       _painting = !game.progress.marks.contains(cell);
-      game.beginMarkStroke();
+      game.beginStroke();
       game.setMark(cell, _painting!);
+    } else if (game.noting && game.selected != null && occupant == null) {
+      if (game.puzzle.isBlocked(cell)) return;
+      _painting = !game.isNoted(cell, game.selected!);
+      game.beginStroke();
+      game.setNote(cell, game.selected!, _painting!);
     } else if (occupant != null) {
       widget.drag.start(occupant, d.globalPosition, fromBoard: true);
     }
@@ -138,7 +145,13 @@ class _BoardViewState extends State<BoardView> {
   void _panUpdate(DragUpdateDetails d) {
     if (_painting != null) {
       final cell = _cellAt(d.localPosition);
-      if (cell != null) game.setMark(cell, _painting!);
+      if (cell == null) return;
+      final person = game.selected;
+      if (game.crossing) {
+        game.setMark(cell, _painting!);
+      } else if (person != null) {
+        game.setNote(cell, person, _painting!);
+      }
     } else {
       widget.drag.update(d.globalPosition);
     }
@@ -209,6 +222,8 @@ class _BoardViewState extends State<BoardView> {
                           gutter: BoardView.gutter,
                           names: _names,
                           marks: game.progress.marks,
+                          notes: game.solved ? const {} : game.openNotes,
+                          notedCell: game.notedCell,
                           shaded: lit == null ? game.shadedCells : const {},
                           highlighted: lit,
                           spotlight: !game.solved,

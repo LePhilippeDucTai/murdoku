@@ -162,6 +162,10 @@ class _Rules extends StatelessWidget {
             'Exclure',
             'Appuyez longuement sur une case vide pour y mettre une croix. L’outil Croix en trace plusieurs d’un geste.',
           ),
+          (
+            'Noter',
+            'Avec l’outil Notes, touchez une case puis tous ceux qui ont pu s’y tenir. Ou une personne, puis ses cases possibles.',
+          ),
         ])
           Padding(
             padding: const EdgeInsets.only(top: 8),

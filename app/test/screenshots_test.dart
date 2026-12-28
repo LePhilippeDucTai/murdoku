@@ -15,6 +15,7 @@ import 'package:sans_alibi/data/store.dart';
 import 'package:sans_alibi/main.dart';
 import 'package:sans_alibi/model/progress.dart';
 import 'package:sans_alibi/model/puzzle.dart';
+import 'package:sans_alibi/model/rules.dart';
 import 'package:sans_alibi/ui/board_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -107,6 +108,7 @@ String _save(
   required int placed,
   List<int> marks = const [],
   List<int> struck = const [],
+  Map<int, Set<int>> notes = const {},
   bool solved = false,
 }) {
   final p = CaseProgress()
@@ -115,6 +117,7 @@ String _save(
     ..checks = 2
     ..solved = solved
     ..marks = {...marks}
+    ..notes = {...notes}
     ..matchClues(z.clues.map((c) => c.text))
     ..struck = {...struck};
   for (var i = 0; i < placed; i++) {
@@ -217,6 +220,50 @@ void main() {
       await tester.tapAt(_cell(tester, z, free));
       await tester.pumpAndSettle();
       await _shot(tester, dir, '${device.name}-game-conflict');
+      await _end(tester);
+    });
+  }
+
+  for (final device in [pixel, small]) {
+    testWidgets('notes, ${device.name}', (tester) async {
+      final z = all[27];
+      // What a player would write with two people placed: for each of the others, the cells
+      // their own statements leave them, when they are few.
+      final placed = {0: z.solution[0], 1: z.solution[1]};
+      final notes = <int, Set<int>>{};
+      for (var p = 2; p < z.n; p++) {
+        final cells = [
+          for (var c = 0; c < z.cellCount; c++)
+            if (!z.isBlocked(c) &&
+                peopleInConflict(z, {...placed, p: c}).isEmpty &&
+                z.clues.every(
+                  (k) =>
+                      k.p != p ||
+                      k.q != null ||
+                      (cellsAllowedBy(z, k, placed)?.contains(c) ?? true),
+                ))
+              c,
+        ];
+        if (cells.length > 8) continue;
+        for (final c in cells) {
+          (notes[c] ??= {}).add(p);
+        }
+      }
+      await _start(tester, device, {
+        'seenRules': true,
+        'case.${z.id}': _save(z, placed: 2, notes: notes),
+        'lastCase': z.id,
+      });
+      await tester.tap(find.text('Reprendre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Notes'));
+      await tester.pumpAndSettle();
+      final busiest = notes.entries.reduce(
+        (a, b) => b.value.length > a.value.length ? b : a,
+      );
+      await tester.tapAt(_cell(tester, z, busiest.key));
+      await tester.pumpAndSettle();
+      await _shot(tester, dir, '${device.name}-notes');
       await _end(tester);
     });
   }

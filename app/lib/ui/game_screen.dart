@@ -38,12 +38,13 @@ class _GameScreenState extends State<GameScreen>
     duration: const Duration(milliseconds: 240),
   );
   bool _foreground = true;
+  PlanTool? _lastTool;
 
   @override
   void initState() {
     super.initState();
     widget.store.lastCase = widget.puzzle;
-    game.addListener(_clearPlanForCrosses);
+    game.addListener(_clearPlanForTool);
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_foreground) game.addSecond();
@@ -84,9 +85,11 @@ class _GameScreenState extends State<GameScreen>
     }
   }
 
-  /// Crosses are drawn on the plan: picking that tool takes the list off it.
-  void _clearPlanForCrosses() {
-    if (game.markMode && _list.value > 0) _moveList(open: false);
+  /// Crosses and notes are drawn on the plan: picking one of those tools takes the list off it.
+  void _clearPlanForTool() {
+    if (game.tool == _lastTool) return;
+    _lastTool = game.tool;
+    if (_lastTool != null && _list.value > 0) _moveList(open: false);
   }
 
   /// The case to move on to: the next unsolved one after this, wrapping around.
@@ -406,10 +409,20 @@ class _Tools extends StatelessWidget {
         child: _Tool(
           icon: Icons.close,
           label: 'Croix',
-          active: game.markMode,
-          onTap: game.toggleMarkMode,
+          active: game.crossing,
+          onTap: () => game.toggleTool(PlanTool.cross),
         ),
       ),
+      // With everyone on the plan there is nobody left to write a note about.
+      if (!game.allPlaced)
+        Expanded(
+          child: _Tool(
+            icon: Icons.edit_outlined,
+            label: 'Notes',
+            active: game.noting,
+            onTap: () => game.toggleTool(PlanTool.note),
+          ),
+        ),
       Expanded(
         child: _Tool(
           icon: Icons.lightbulb_outline,

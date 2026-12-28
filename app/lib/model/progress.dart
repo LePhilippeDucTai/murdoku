@@ -11,6 +11,7 @@ class CaseProgress {
           int.parse(e.key): e.value as int,
       }
       ..marks = {...(j['marks'] as List).cast<int>()}
+      ..notes = _notesFrom(j['notes'])
       ..struck = {...(j['struck'] as List).cast<int>()}
       ..wording = j['wording'] as String?
       ..solved = j['solved'] as bool
@@ -36,6 +37,9 @@ class CaseProgress {
   /// Cells crossed out by the player.
   Set<int> marks = {};
 
+  /// For each cell, the people the player suspects may have stood there. No cell has an empty set.
+  Map<int, Set<int>> notes = {};
+
   /// Clues the player has struck through, by their rank in the case.
   Set<int> struck = {};
 
@@ -50,7 +54,11 @@ class CaseProgress {
   List<String> history = [];
 
   bool get started =>
-      positions.isNotEmpty || marks.isNotEmpty || struck.isNotEmpty || solved;
+      positions.isNotEmpty ||
+      marks.isNotEmpty ||
+      notes.isNotEmpty ||
+      struck.isNotEmpty ||
+      solved;
 
   /// Forgets the struck clues when the case has been given new ones since the save: their ranks
   /// would point at other sentences. The board itself stays valid.
@@ -63,7 +71,13 @@ class CaseProgress {
   static const _historyLimit = 60;
 
   void remember() {
-    history.add(jsonEncode({'pos': _positionsJson(), 'marks': marks.toList()}));
+    history.add(
+      jsonEncode({
+        'pos': _positionsJson(),
+        'marks': marks.toList(),
+        'notes': _notesJson(),
+      }),
+    );
     if (history.length > _historyLimit) history.removeAt(0);
   }
 
@@ -76,8 +90,19 @@ class CaseProgress {
         int.parse(e.key): e.value as int,
     };
     marks = {...(j['marks'] as List).cast<int>()};
+    notes = _notesFrom(j['notes']);
     return true;
   }
+
+  /// Saves and undo steps written before notes existed have none.
+  static Map<int, Set<int>> _notesFrom(Object? json) => {
+    for (final e in (json as Map<String, dynamic>? ?? const {}).entries)
+      int.parse(e.key): {...(e.value as List).cast<int>()},
+  };
+
+  Map<String, List<int>> _notesJson() => {
+    for (final e in notes.entries) '${e.key}': e.value.toList(),
+  };
 
   Map<String, int> _positionsJson() => {
     for (final e in positions.entries) '${e.key}': e.value,
@@ -86,6 +111,7 @@ class CaseProgress {
   String encode() => jsonEncode({
     'pos': _positionsJson(),
     'marks': marks.toList(),
+    'notes': _notesJson(),
     'struck': struck.toList(),
     'wording': wording,
     'solved': solved,
