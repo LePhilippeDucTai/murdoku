@@ -122,7 +122,7 @@ Ce qu'il faut savoir avant de se lancer :
 - Une signature durable (un an, TestFlight, App Store) demande l'adhésion payante à l'Apple
   Developer Program. C'est la seule partie du projet qui ne peut pas être gratuite.
 - Ces outils sont des logiciels tiers, indépendants de ce projet. La version iOS est compilée
-  par l'intégration continue ; elle n'a pas encore été essayée sur un appareil.
+  par l'intégration continue ; elle a été installée et lancée sur un iPhone.
 
 Avec un Mac et Xcode, on peut aussi se passer de l'`.ipa` : voir ci-dessous.
 
@@ -190,6 +190,10 @@ git push origin v1.1.0
 
 On peut aussi créer le tag depuis la page Releases de GitHub (« Draft a new release ») : les
 fichiers viennent s'ajouter à la release quelques minutes plus tard.
+
+Le même tag peut aussi envoyer une version iOS signée sur TestFlight, une fois les secrets
+App Store Connect ajoutés au dépôt : voir
+[app/README.md](app/README.md#sending-the-ios-releases-to-testflight).
 
 Pour que les mises à jour Android s'installent par-dessus la version précédente, toutes les
 versions doivent être signées avec la même clé. La marche à suivre, à faire une fois, est décrite
