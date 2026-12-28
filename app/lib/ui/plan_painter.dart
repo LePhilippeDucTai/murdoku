@@ -591,15 +591,15 @@ class RoomName {
   final Set<int> cells;
 }
 
-/// Shorter spellings, for the rooms too narrow for the full name.
+/// Shorter and shorter spellings, for the rooms too narrow for the full name.
 const _shortNames = {
-  'Bibliothèque': 'Biblio.',
-  'Salle à manger': 'S. à manger',
-  'Salle de bain': 'S. de bain',
+  'Bibliothèque': ['Biblio.'],
+  'Salle à manger': ['S. à manger', 'Manger'],
+  'Salle de bain': ['S. de bain', 'Bain'],
 };
 
 /// Places each room's name along a stretch of the room that has no furniture: the first one
-/// wide enough for the full name, or else for its short form. When neither fits, the short form
+/// wide enough for the full name, or else for a shorter form. When none fits, the shortest
 /// is set smaller along the widest stretch.
 List<RoomName> layoutRoomNames(Puzzle puzzle, double s) {
   final n = puzzle.n;
@@ -631,22 +631,23 @@ List<RoomName> layoutRoomNames(Puzzle puzzle, double s) {
     if (runs.isEmpty) runs.add((puzzle.roomOf.indexOf(room), 1));
 
     final full = puzzle.rooms[room];
-    final short = _shortNames[full] ?? full;
+    final spellings = [full, ...?_shortNames[full]];
     final inset = math.max(5.0, s * 0.12);
     RoomName at(int start, String text, double width, double size) =>
         RoomName(text, size, start, inset, {
           for (var i = 0; i < ((inset + width) / s).ceil(); i++)
             if (puzzle.colOf(start) + i < n) start + i,
         });
-    for (final text in {full, short}) {
+    for (final text in spellings) {
       final width = widthOf(text);
       for (final (start, run) in runs) {
         if (run * s >= width + inset * 1.5) return at(start, text, width, size);
       }
     }
     final (start, run) = runs.reduce((a, b) => b.$2 > a.$2 ? b : a);
-    final room4 = run * s - inset * 1.25;
-    return at(start, short, room4, size * room4 / widthOf(short));
+    final room4 = run * s - inset * 1.6;
+    final shortest = spellings.last;
+    return at(start, shortest, room4, size * room4 / widthOf(shortest));
   }
 
   return [for (var room = 0; room < puzzle.rooms.length; room++) place(room)];

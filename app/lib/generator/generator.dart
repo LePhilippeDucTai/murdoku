@@ -32,6 +32,7 @@ class CaseGenerator {
     Level.easy: [(5, 4), (5, 5), (6, 5), (6, 6)],
     Level.medium: [(6, 5), (6, 6), (7, 6), (7, 7)],
     Level.hard: [(7, 6), (7, 7), (8, 7), (8, 8)],
+    Level.expert: [(9, 8), (10, 8)],
   };
 
   static const _rooms = [
@@ -58,6 +59,8 @@ class CaseGenerator {
     ('Eug\u00e9nie', true),
     ('Firmin', false),
     ('Gertrude', true),
+    ('Hector', false),
+    ('Ir\u00e8ne', true),
   ];
 
   // The victim's counter carries a V.

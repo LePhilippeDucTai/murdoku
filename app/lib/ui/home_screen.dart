@@ -41,7 +41,7 @@ class HomeScreen extends StatelessWidget {
             );
             final cases = [
               _InventedCases(store: store, onOpen: (z) => _open(context, z)),
-              for (final level in Level.values)
+              for (final level in {for (final z in store.puzzles) z.level})
                 _LevelCases(
                   level: level,
                   store: store,
@@ -310,7 +310,7 @@ class _InventedCasesState extends State<_InventedCases> {
                   }),
                   const SizedBox(height: 4),
                   Text(
-                    'Choisissez un niveau, le jeu invente une affaire.',
+                    'À volonté, du 5×5 facile au 10×10 expert.',
                     style: context.text.bodyMedium!.copyWith(
                       color: context.colors.onSurfaceVariant,
                     ),
@@ -328,7 +328,7 @@ class _InventedCasesState extends State<_InventedCases> {
                                 : null,
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 4,
                               ),
                             ),
                             child: BusyLabel(

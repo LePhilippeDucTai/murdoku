@@ -222,8 +222,12 @@ class _GameScreenState extends State<GameScreen>
         );
     final side = math.min(
       size.width - 14,
-      // Leaves room for two statements at least.
-      math.max(220.0, size.height - tray - _Tools.height - 134),
+      // Leaves room for two statements at least, or a single one under a plan so large that its
+      // cells get small: the list can still be pulled up.
+      math.max(
+        220.0,
+        size.height - tray - _Tools.height - (game.puzzle.n > 8 ? 98 : 134),
+      ),
     );
     final listTop = side + tray;
     final expansion = PanelExpansion(

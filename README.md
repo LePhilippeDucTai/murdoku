@@ -52,8 +52,9 @@ Trois règles suffisent à transformer ces six lignes en certitude :
 ### Pourquoi on ne devine jamais
 
 Placer $N$ personnes à raison d'une par ligne et par colonne, c'est choisir une permutation : il y
-a au plus $N!$ plans possibles, soit 120 en 5×5 et 40 320 en 8×8. Chaque témoignage est un filtre
-sur cet ensemble, et une affaire n'est publiée que si les filtres n'en laissent passer qu'un :
+a au plus $N!$ plans possibles, soit 120 en 5×5, 40 320 en 8×8 et 3 628 800 en 10×10. Chaque
+témoignage est un filtre sur cet ensemble, et une affaire n'est publiée que si les filtres n'en
+laissent passer qu'un :
 
 $$\bigl|\{\sigma \in \mathfrak{S}_N \;:\; \sigma \text{ respecte tous les témoignages}\}\bigr| = 1$$
 
@@ -75,7 +76,8 @@ Le niveau dit quel raisonnement il faut :
 À l'accueil, sous « Affaires inédites », touchez un niveau : le téléphone invente une maison, un
 mobilier, un meurtre et juste assez de témoignages pour le résoudre. Ces affaires obéissent aux
 mêmes exigences que les trente autres : une seule solution, aucun témoignage en trop, et le
-raisonnement de leur niveau. Une fois l'une classée, **Nouvelle affaire** enchaîne sur la
+raisonnement de leur niveau. Un quatrième niveau leur est réservé : **Expert**, avec des maisons
+en 9×9 et 10×10 et jusqu'à dix personnes à placer. Une fois l'une classée, **Nouvelle affaire** enchaîne sur la
 suivante.
 
 L'accueil garde les affaires en cours et les dernières classées. Une affaire inédite que vous
@@ -193,7 +195,7 @@ s'asseoir sur une chaise, s'allonger sur un lit, se tenir sur un tapis.
 
 - **`app/`** : l'application, écrite en [Flutter](https://flutter.dev). Le plan et son mobilier
   sont dessinés à la main dans un `CustomPainter`, les règles vivent à part de l'interface, et
-  141 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
+  142 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
 - **`app/lib/generator/`** : l'inventeur d'affaires de l'application. `deduction.dart` raisonne comme
   un joueur et `generator.dart` s'en sert pour choisir les témoignages.
   `dart run tool/invent.dart 300`, depuis `app/`, en imprime un lot à faire vérifier.
