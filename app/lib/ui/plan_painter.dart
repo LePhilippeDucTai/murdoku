@@ -511,7 +511,7 @@ void paintRoomNames(
     start ??= puzzle.roomOf.indexOf(room);
     if (!fits) {
       // Too long for the room: smaller type first, and an ellipsis only as a last resort.
-      final room4 = math.max(length, 1) * s - s * 0.16;
+      final room4 = math.max(length, 1) * s - s * 0.14;
       final size = style.fontSize! * room4 / (needed - s * 0.16);
       text.text = TextSpan(
         text: puzzle.rooms[room].toUpperCase(),
@@ -522,8 +522,10 @@ void paintRoomNames(
       );
       text.layout(maxWidth: room4);
     }
-    final at = cellRect(start).topLeft + Offset(s * 0.1, s * 0.07);
-    final covered = ((s * 0.1 + text.width) / s).ceil().clamp(1, n);
+    // A name that had to shrink starts closer to the wall, to keep clear of the far one.
+    final inset = fits ? s * 0.1 : s * 0.06;
+    final at = cellRect(start).topLeft + Offset(inset, s * 0.07);
+    final covered = ((inset + text.width) / s).ceil().clamp(1, n);
     final hidden =
         under != null &&
         [for (var i = 0; i < covered; i++) start + i].any(under.contains);

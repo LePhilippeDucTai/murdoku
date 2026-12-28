@@ -21,6 +21,7 @@ class _CluePanelState extends State<CluePanel> {
     for (final _ in widget.game.puzzle.clues) GlobalKey(),
   ];
   int? _lastSelected;
+  int? _lastFocused;
 
   @override
   void initState() {
@@ -34,27 +35,51 @@ class _CluePanelState extends State<CluePanel> {
     super.dispose();
   }
 
-  /// Brings the first clue about the person just picked into view.
+  /// Brings into view the first clue about the person just picked, and the clue just focused
+  /// when the edge of the list cuts it.
   void _followSelection() {
-    final selected = widget.game.selected;
+    final game = widget.game;
+    final focused = game.focusedClue;
+    if (focused != _lastFocused) {
+      _lastFocused = focused;
+      if (focused != null) _reveal(focused, onlyIfCut: true);
+    }
+    final selected = game.selected;
     if (selected == _lastSelected) return;
     _lastSelected = selected;
     if (selected == null) return;
-    final first = widget.game.puzzle.clues.indexWhere(
-      (c) => c.involves(selected),
-    );
-    if (first < 0) return;
+    final first = game.puzzle.clues.indexWhere((c) => c.involves(selected));
+    if (first >= 0) _reveal(first);
+  }
+
+  void _reveal(int clue, {bool onlyIfCut = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _keys[first].currentContext;
+      final target = _keys[clue].currentContext;
       if (target == null || !mounted) return;
-      Scrollable.ensureVisible(
-        target,
-        alignment: 0.05,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-      );
+      final duration = MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 260);
+      if (!onlyIfCut) {
+        Scrollable.ensureVisible(
+          target,
+          alignment: 0.05,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+        );
+        return;
+      }
+      // Each policy moves the list only when the row sticks out on that side.
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ]) {
+        Scrollable.ensureVisible(
+          target,
+          alignmentPolicy: policy,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+        );
+      }
     });
   }
 
