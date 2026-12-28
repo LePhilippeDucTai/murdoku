@@ -89,6 +89,20 @@ anything else as a version. A TestFlight build expires after 90 days.
 `ITSAppUsesNonExemptEncryption` is false in `Info.plist` because the app contains no encryption
 and makes no network request. Revisit it if that changes.
 
+### Building the iOS app on your own Mac
+
+The two iOS jobs run on GitHub's `xcode-27` machines, unless the `IOS_RUNNER` repository variable
+names the label of a self-hosted runner:
+
+```sh
+gh variable set IOS_RUNNER --body murdoku-mac   # use the Mac
+gh variable delete IOS_RUNNER                   # back to GitHub's machines
+```
+
+The Mac needs Xcode 27 and must be awake; otherwise the jobs wait, for up to 24 hours. They run
+with the rights of the account that runs the agent, so keep pull requests restricted to
+collaborators while a self-hosted runner is registered: the repository is public.
+
 ### Signing the Android releases
 
 Android installs an update over the previous version only when both carry the same signature.
