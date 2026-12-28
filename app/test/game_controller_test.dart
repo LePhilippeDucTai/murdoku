@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sans_alibi/data/store.dart';
 import 'package:sans_alibi/game/game_controller.dart';
+import 'package:sans_alibi/model/progress.dart';
 import 'package:sans_alibi/model/puzzle.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -135,7 +137,7 @@ void main() {
       for (var c = 0; c < z.cellCount; c++)
         if (!z.isBlocked(c)) c,
     ].take(3).toList();
-    game.beginMarkStroke();
+    game.beginStroke();
     for (final c in free) {
       game.setMark(c, true);
     }
@@ -216,6 +218,133 @@ void main() {
     expect(reopened.struck, {0});
     expect(reopened.seconds, 1);
     expect(reopened.history, hasLength(2));
+  });
+
+  test('new clues for a case release the struck ones and keep the board', () {
+    final save = CaseProgress()
+      ..positions = {0: z.solution[0]}
+      ..struck = {0, 2}
+      ..matchClues(['Clues of an earlier version.']);
+    // matchClues has just dropped them: strike them again, as the player had.
+    save.struck = {0, 2};
+
+    final updated = CaseProgress.decode(save.encode())!
+      ..matchClues(z.clues.map((c) => c.text));
+    expect(updated.struck, isEmpty);
+    expect(updated.positions, {0: z.solution[0]});
+  });
+
+  group('notes', () {
+    late List<int> free;
+    setUp(() {
+      free = [
+        for (var c = 0; c < z.cellCount; c++)
+          if (!z.isBlocked(c)) c,
+      ];
+      game.toggleTool(PlanTool.note);
+    });
+
+    test('a cell takes several candidates, picked in the tray', () {
+      game.tapCell(free[0]);
+      game.select(1);
+      game.select(0);
+      expect(game.openNotes, {
+        free[0]: [0, 1],
+      });
+      expect(game.positions, isEmpty, reason: 'a note places nobody');
+      game.select(1);
+      expect(game.openNotes, {
+        free[0]: [0],
+      });
+      game.select(0);
+      expect(game.progress.notes, isEmpty);
+    });
+
+    test('a person can be noted on several cells', () {
+      game.select(2);
+      game.tapCell(free[0]);
+      game.tapCell(free[1]);
+      expect(game.selected, 2, reason: 'the person stays in hand');
+      expect(game.openNotes, {
+        free[0]: [2],
+        free[1]: [2],
+      });
+    });
+
+    test('undo takes notes back one by one', () {
+      game.tapCell(free[0]);
+      game.select(0);
+      game.select(1);
+      game.undo();
+      expect(game.openNotes, {
+        free[0]: [0],
+      });
+      expect(game.notedCell, free[0], reason: 'the cell stays open');
+      game.undo();
+      expect(game.openNotes, isEmpty);
+    });
+
+    test('a cross and notes exclude each other', () {
+      game.tapCell(free[0]);
+      game.select(0);
+      game.longPressCell(free[0]);
+      expect(game.progress.marks, {free[0]});
+      expect(game.progress.notes, isEmpty);
+      game.select(0);
+      expect(game.progress.marks, isEmpty);
+      expect(game.isNoted(free[0], 0), isTrue);
+    });
+
+    test('notes hide while their person is placed, then come back', () {
+      game.select(0);
+      game.tapCell(free[0]);
+      game.tapCell(free[1]);
+      game.select(0);
+      game.select(1);
+      game.tapCell(free[1]);
+      game.toggleTool(PlanTool.note);
+      game.place(0, free[0]);
+      expect(game.openNotes, {
+        free[1]: [1],
+      });
+      game.remove(0);
+      expect(game.openNotes, {
+        free[0]: [0],
+        free[1]: [0, 1],
+      });
+    });
+
+    test('nothing can be noted where nobody can stand', () {
+      final blocked = [
+        for (var c = 0; c < z.cellCount; c++)
+          if (z.isBlocked(c)) c,
+      ].first;
+      game.tapCell(blocked);
+      expect(game.notedCell, isNull);
+      expect(game.message!.tone, Tone.bad);
+      game.select(0);
+      game.tapCell(blocked);
+      expect(game.progress.notes, isEmpty);
+    });
+
+    test('notes survive a restart, and saves without notes still open', () {
+      game.tapCell(free[0]);
+      game.select(0);
+      game.select(1);
+      final save = game.progress.encode();
+      expect(CaseProgress.decode(save)!.notes, {
+        free[0]: {0, 1},
+      });
+      final old = jsonDecode(save) as Map<String, dynamic>..remove('notes');
+      expect(CaseProgress.decode(jsonEncode(old))!.notes, isEmpty);
+    });
+
+    test('the tool is put down once everyone is placed', () {
+      for (var p = 0; p < z.n; p++) {
+        game.place(p, z.solution[p]);
+      }
+      expect(game.tool, isNull);
+    });
   });
 
   test('starting a case again wipes it', () {

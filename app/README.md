@@ -1,7 +1,8 @@
 # Sans Alibi
 
 The mobile game: a Flutter app for Android and iOS (it also runs on the Linux desktop, which is
-handy for development). Thirty cases, ten per level, all with a single solution.
+handy for development). Thirty cases, ten per level, all with a single solution and no
+clue to spare.
 
 ## Playing
 
@@ -12,11 +13,13 @@ murderer is the only person who shares the victim's room.
 - Tap a person, then a cell, or drag the person onto the plan. Drag them off the plan to take
   them back.
 - Long-press a cell to cross it out. The "Croix" tool crosses out several cells in one stroke.
+- With the "Notes" tool, tap a cell then everyone who may have stood there, or a person then the
+  cells where they may have stood.
 - Tap a statement to see the cells it allows on the plan; strike it out once it is used. On a
   phone, pull the header of the list up to read it over the plan.
 - "Vérifier" counts the people that are misplaced, "Indice" places one person.
 
-Progress, crossed-out cells and the clock are saved on the device after every move.
+Progress, crossed-out cells, notes and the clock are saved on the device after every move.
 
 ## Building
 
@@ -118,6 +121,8 @@ ignored by git) with `storeFile=release.jks`, `storePassword`, `keyAlias=sans-al
   colours, the single typeface and what each colour means are in `theme.dart`.
 - `assets/puzzles.json`: the thirty cases, written by the generator at the root of the repository:
   `node gen.mjs --app app/assets/puzzles.json`, then `python3 verify.py app/assets/puzzles.json`.
+  With `--reclue` instead of `--app`, only the clues are rewritten: plans and solutions stay, so
+  the players' saves remain valid.
 - `assets/icon/`: the icon and launch images, rendered by `tool/make_icons.js`. After changing
   them: `dart run flutter_launcher_icons && dart run flutter_native_splash:create`.
 - `test/screenshots_test.dart` renders the main screens to PNG files for review:

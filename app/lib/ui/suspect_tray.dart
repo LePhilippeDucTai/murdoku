@@ -88,7 +88,11 @@ class _Suspect extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final who = game.puzzle.people[person];
-    final selected = game.selected == person;
+    final noted = game.notedCell;
+    // While a cell is being noted, the tray shows who is a candidate for it.
+    final selected = noted != null
+        ? game.isNoted(noted, person)
+        : game.selected == person;
     final cell = game.positions[person];
     final colors = context.colors;
     final carried = drag.person == person;

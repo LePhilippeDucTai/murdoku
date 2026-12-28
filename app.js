@@ -46,6 +46,10 @@ function load(i) {
   cur = i;
   st = saved[PZ[i].id] || freshState();
   st.history = st.history || [];
+  // Struck clues are saved by rank: forget them when the case has been given new clues since.
+  const wording = PZ[i].clues.map((c) => c.text).join('\n');
+  if (st.wording !== wording) st.struck = [];
+  st.wording = wording;
   selected = null; markMode = false; wrongShown = new Set();
   $('#modeBtn').setAttribute('aria-pressed', 'false');
   const P = PZ[i];

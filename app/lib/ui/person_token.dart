@@ -16,6 +16,7 @@ void paintPerson(
   Person person, {
   TokenRing ring = TokenRing.none,
   bool letter = true,
+  double letterShare = 0.5,
 }) {
   final radius = size / 2;
   Paint fill(Color c) => Paint()..color = c;
@@ -43,6 +44,7 @@ void paintPerson(
       size,
       person,
       person.isVictim ? Palette.ink : Colors.white,
+      share: letterShare,
     );
   }
 }
@@ -52,14 +54,15 @@ void _paintInitial(
   Offset center,
   double size,
   Person person,
-  Color color,
-) {
+  Color color, {
+  double share = 0.5,
+}) {
   final text = TextPainter(
     text: TextSpan(
       text: person.initial,
       style: TextStyle(
         fontFamily: fontFamily,
-        fontSize: size * 0.5,
+        fontSize: size * share,
         height: 1,
         fontWeight: FontWeight.w700,
         color: color,

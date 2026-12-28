@@ -201,6 +201,70 @@ void main() {
     },
   );
 
+  testWidgets('several people can be noted on a cell, or one on many', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    final progress = store.progressOf(z);
+    final a = z.solution[0], b = z.solution[1];
+
+    await tester.tap(find.text('Notes'));
+    await tester.pump();
+    await tester.tapAt(cell(tester, a));
+    await tester.pump();
+    await tester.tap(find.text(trayName(0)));
+    await tester.tap(find.text(trayName(1)));
+    await tester.pumpAndSettle();
+    expect(progress.notes, {
+      a: {0, 1},
+    });
+
+    // Released, the cell gives way to a person: a stroke then notes them along the way.
+    await tester.tapAt(cell(tester, a));
+    await tester.pump();
+    await tester.tap(find.text(trayName(2)));
+    await tester.pump();
+    final free = [
+      for (var c = 0; c < z.n - 1; c++)
+        if (!z.isBlocked(c) && !z.isBlocked(c + 1)) c,
+    ].first;
+    final gesture = await tester.startGesture(cell(tester, free));
+    await gesture.moveTo(cell(tester, free) + const Offset(20, 0));
+    await tester.pump();
+    await gesture.moveTo(cell(tester, free + 1));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(progress.notes[free], contains(2));
+    expect(progress.notes[free + 1], contains(2));
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(progress.notes, {
+      a: {0, 1},
+    });
+
+    // Dropping someone from the tray notes them too, instead of placing them.
+    final board = tester.getRect(find.byType(BoardView));
+    final lift = ((board.width - BoardView.gutter) / z.n * 0.95).clamp(
+      36,
+      1000,
+    );
+    final carry = await tester.startGesture(
+      tester.getCenter(find.text(trayName(2))),
+    );
+    await carry.moveBy(const Offset(0, -30));
+    await tester.pump();
+    await carry.moveTo(cell(tester, b) + Offset(0, lift.toDouble()));
+    await tester.pump();
+    await carry.up();
+    await tester.pumpAndSettle();
+    expect(progress.notes[b], {2});
+    expect(progress.positions, isEmpty);
+    await finish(tester);
+  });
+
   testWidgets('a saved case is offered again on the home screen', (
     tester,
   ) async {

@@ -245,6 +245,8 @@ class PlanPainter extends CustomPainter {
     this.gutter = 0,
     this.names = const [],
     this.marks = const {},
+    this.notes = const {},
+    this.notedCell,
     this.shaded = const {},
     this.highlighted,
     this.spotlight = false,
@@ -263,6 +265,12 @@ class PlanPainter extends CustomPainter {
   final double gutter;
   final List<RoomName> names;
   final Set<int> marks;
+
+  /// For each cell, the people noted as possible there, drawn as small counters.
+  final Map<int, List<int>> notes;
+
+  /// Cell whose notes are being written.
+  final int? notedCell;
 
   /// Cells ruled out because their row or column is taken: their floor fades, so that the
   /// cells still open are the ones in full colour.
@@ -394,6 +402,25 @@ class PlanPainter extends CustomPainter {
       }
     }
 
+    if (notes.isNotEmpty) {
+      final nameTop = math.max(3.5, s * 0.095);
+      final named = {
+        for (final name in names)
+          for (final c in name.cells)
+            c: math.min(nameTop + name.size * 1.1, s * 0.38),
+      };
+      for (final MapEntry(key: c, value: candidates) in notes.entries) {
+        final faded = lit != null ? !lit.contains(c) : shaded.contains(c);
+        _paintNotes(
+          canvas,
+          cellRect(c),
+          candidates,
+          under: named[c] ?? 0,
+          faded: faded,
+        );
+      }
+    }
+
     for (final (a, b) in clashes) {
       canvas.drawLine(
         cellRect(a).center,
@@ -437,6 +464,18 @@ class PlanPainter extends CustomPainter {
     }
     if (gutter > 0) _paintCoordinates(canvas, s, origin);
 
+    final noted = notedCell;
+    if (noted != null) {
+      final wide = math.max(3.0, s * 0.08);
+      final r = cellRect(noted);
+      Paint frame(Color color, double width) => Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width;
+      canvas.drawRect(r, frame(Palette.ink, wide + 3));
+      canvas.drawRect(r, frame(Palette.spot, wide));
+    }
+
     final drop = dropCell;
     if (drop != null) {
       final r = cellRect(drop).deflate(s * 0.05);
@@ -450,6 +489,50 @@ class PlanPainter extends CustomPainter {
           ..strokeWidth = math.max(2, s * 0.05),
       );
     }
+  }
+
+  /// Small counters side by side: two to a row, or three when they are many. [under] is the
+  /// height left free at the top for the name of the room.
+  void _paintNotes(
+    Canvas canvas,
+    Rect cell,
+    List<int> candidates, {
+    required double under,
+    required bool faded,
+  }) {
+    final s = cell.width;
+    final columns = candidates.length > 4 ? 3 : 2;
+    final rows = (candidates.length / columns).ceil();
+    final area = Rect.fromLTRB(
+      cell.left + s * 0.08,
+      cell.top + math.max(under, s * 0.08),
+      cell.right - s * 0.08,
+      cell.bottom - s * 0.08,
+    );
+    final pitch = [
+      s * 0.4,
+      area.width / columns,
+      area.height / rows,
+    ].reduce(math.min);
+    if (faded) {
+      canvas.saveLayer(cell, Paint()..color = const Color(0x59000000));
+    }
+    for (final (i, person) in candidates.indexed) {
+      final row = i ~/ columns;
+      final inRow = math.min(columns, candidates.length - row * columns);
+      paintPerson(
+        canvas,
+        area.center +
+            Offset(
+              (i % columns - (inRow - 1) / 2) * pitch,
+              (row - (rows - 1) / 2) * pitch,
+            ),
+        pitch * 0.94,
+        puzzle.people[person],
+        letterShare: 0.62,
+      );
+    }
+    if (faded) canvas.restore();
   }
 
   void _paintCoordinates(Canvas canvas, double s, Offset origin) {

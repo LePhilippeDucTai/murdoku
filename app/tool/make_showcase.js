@@ -25,6 +25,7 @@ const gallery = [
   ['enquete', 'pixel-game', 412],
   ['temoignage', 'pixel-game-clue', 412],
   ['liste', 'pixel-game-list', 412],
+  ['notes', 'pixel-notes', 412],
   ['accusation', 'pixel-accusation', 412],
   ['verdict', 'pixel-solved', 412],
   ['nuit', 'night-game', 412],

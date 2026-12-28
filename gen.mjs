@@ -1,8 +1,13 @@
 // Murdoku puzzle generator: builds puzzles with a unique solution and writes puzzles.js.
 // Usage: node gen.mjs [seed]              -> puzzles.js, the 10 puzzles of the web game
 //        node gen.mjs [seed] --app <file> -> the 30 cases of the mobile app, as a JSON file
-import { writeFileSync } from 'node:fs';
+//        node gen.mjs [seed] --reclue <file> -> new clues for the cases of an existing file. The
+//          plans and the solutions stay, so that saved games remain valid.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { adjObjects, cellInfo, countSolutions, suits, suppositions, testUnary, uselessClues } from './logic.mjs';
 
+const reclueAt = process.argv.indexOf('--reclue');
+const reclueFile = reclueAt > 0 ? process.argv[reclueAt + 1] : null;
 const appAt = process.argv.indexOf('--app');
 const appOut = appAt > 0 ? process.argv[appAt + 1] : null;
 const seedArg = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : null;
@@ -23,15 +28,15 @@ const ROOM_NAMES = [
   ['la chambre', 'Chambre'], ['la salle de bain', 'Salle de bain'], ['le hall', 'Hall'], ['la véranda', 'Véranda'],
   ['la salle à manger', 'Salle à manger'], ['le fumoir', 'Fumoir'], ['la cave', 'Cave'], ['le grenier', 'Grenier'],
 ];
-// blocked: nobody can stand there. walkable: a person can stand on it.
+// Those without 'on' are in BLOCKED (logic.mjs): nobody can stand there.
 const OBJECTS = {
-  table: { blocked: true, art: 'une table' },
-  plante: { blocked: true, art: 'une plante' },
-  etagere: { blocked: true, art: 'une étagère' },
-  piano: { blocked: true, art: 'un piano' },
-  chaise: { blocked: false, art: 'une chaise', on: 'assis(e) sur une chaise' },
-  tapis: { blocked: false, art: 'un tapis', on: 'debout sur un tapis' },
-  lit: { blocked: false, art: 'un lit', on: 'allongé(e) sur un lit' },
+  table: { art: 'une table' },
+  plante: { art: 'une plante' },
+  etagere: { art: 'une étagère' },
+  piano: { art: 'un piano' },
+  chaise: { art: 'une chaise', on: 'assis(e) sur une chaise' },
+  tapis: { art: 'un tapis', on: 'debout sur un tapis' },
+  lit: { art: 'un lit', on: 'allongé(e) sur un lit' },
 };
 const PEOPLE = [
   ['Agathe', 'f'], ['Basile', 'm'], ['Capucine', 'f'], ['Désiré', 'm'],
@@ -88,51 +93,6 @@ function makeLayout(N, k) {
 }
 
 // ---------- clues ----------
-// unary clues test a cell; binary clues test two cells; 'alone' needs the room counts.
-function cellInfo(P, cell) {
-  const N = P.N;
-  return { r: Math.floor(cell / N), c: cell % N, room: P.room[cell], obj: P.obj[cell] };
-}
-function adjObjects(P, cell) {
-  const { r, c } = cellInfo(P, cell);
-  const s = new Set();
-  for (const [dr, dc] of DIRS) {
-    const r2 = r + dr, c2 = c + dc;
-    if (r2 < 0 || r2 >= P.N || c2 < 0 || c2 >= P.N) continue;
-    const o = P.obj[r2 * P.N + c2];
-    if (o) s.add(o);
-  }
-  return s;
-}
-function testUnary(P, cl, cell) {
-  const x = cellInfo(P, cell);
-  switch (cl.t) {
-    case 'room': return x.room === cl.v;
-    case 'notRoom': return x.room !== cl.v;
-    case 'row': return x.r === cl.v;
-    case 'col': return x.c === cl.v;
-    case 'on': return x.obj === cl.v;
-    case 'free': return x.obj === null;
-    case 'next': return adjObjects(P, cell).has(cl.v);
-    case 'edge': return x.r === 0 || x.c === 0 || x.r === P.N - 1 || x.c === P.N - 1;
-    case 'inner': return !(x.r === 0 || x.c === 0 || x.r === P.N - 1 || x.c === P.N - 1);
-  }
-  throw new Error(cl.t);
-}
-function testBinary(P, cl, a, b) {
-  const A = cellInfo(P, a), B = cellInfo(P, b);
-  switch (cl.t) {
-    case 'same': return A.room === B.room;
-    case 'diff': return A.room !== B.room;
-    case 'north': return A.r < B.r;
-    case 'west': return A.c < B.c;
-    case 'nextTo': return Math.abs(A.r - B.r) === 1 && Math.abs(A.c - B.c) === 1;
-  }
-  throw new Error(cl.t);
-}
-const UNARY = new Set(['room', 'notRoom', 'row', 'col', 'on', 'free', 'next', 'edge', 'inner']);
-const BINARY = new Set(['same', 'diff', 'north', 'west', 'nextTo']);
-
 function candidateClues(P, level) {
   const out = [];
   const n = P.N;
@@ -169,72 +129,6 @@ function candidateClues(P, level) {
   return out;
 }
 
-// ---------- solver ----------
-function countSolutions(P, clues, limit = 2) {
-  const n = P.N, N = P.N;
-  const cand = [];
-  for (let p = 0; p < n; p++) {
-    const list = [];
-    for (let cell = 0; cell < N * N; cell++) {
-      if (P.obj[cell] && OBJECTS[P.obj[cell]].blocked) continue;
-      let ok = true;
-      for (const cl of clues) if (cl.p === p && UNARY.has(cl.t) && !testUnary(P, cl, cell)) { ok = false; break; }
-      if (ok) list.push(cell);
-    }
-    cand.push(list);
-  }
-  const bin = Array.from({ length: n }, () => []);
-  for (const cl of clues) if (BINARY.has(cl.t)) { bin[cl.p].push(cl); bin[cl.q].push(cl); }
-  const aloneSet = new Set(clues.filter((c) => c.t === 'alone').map((c) => c.p));
-  const pos = Array(n).fill(-1);
-  const rowUsed = Array(N).fill(false), colUsed = Array(N).fill(false);
-  const roomCount = Array(P.k).fill(0);
-  let found = 0, nodes = 0;
-
-  function fits(p, cell) {
-    const r = Math.floor(cell / N), c = cell % N;
-    if (rowUsed[r] || colUsed[c]) return false;
-    const rm = P.room[cell];
-    for (const cl of bin[p]) {
-      const other = cl.p === p ? cl.q : cl.p;
-      if (pos[other] < 0) continue;
-      const ok = cl.p === p ? testBinary(P, cl, cell, pos[other]) : testBinary(P, cl, pos[other], cell);
-      if (!ok) return false;
-    }
-    if (roomCount[rm] > 0) {
-      if (aloneSet.has(p)) return false;
-      for (let q = 0; q < n; q++) if (pos[q] >= 0 && aloneSet.has(q) && P.room[pos[q]] === rm) return false;
-    }
-    // victim room holds exactly two people
-    if (p === P.victim) { if (roomCount[rm] > 1) return false; }
-    else if (pos[P.victim] >= 0 && P.room[pos[P.victim]] === rm && roomCount[rm] >= 2) return false;
-    return true;
-  }
-  function dfs(placed) {
-    nodes++;
-    if (placed === n) {
-      if (roomCount[P.room[pos[P.victim]]] === 2) found++;
-      return;
-    }
-    let best = -1, bestList = null;
-    for (let p = 0; p < n; p++) {
-      if (pos[p] >= 0) continue;
-      const l = cand[p].filter((cell) => fits(p, cell));
-      if (!l.length) return;
-      if (!bestList || l.length < bestList.length) { best = p; bestList = l; }
-    }
-    for (const cell of bestList) {
-      const r = Math.floor(cell / N), c = cell % N, rm = P.room[cell];
-      pos[best] = cell; rowUsed[r] = colUsed[c] = true; roomCount[rm]++;
-      dfs(placed + 1);
-      pos[best] = -1; rowUsed[r] = colUsed[c] = false; roomCount[rm]--;
-      if (found >= limit) return;
-    }
-  }
-  dfs(0);
-  return { found, nodes };
-}
-
 // ---------- text ----------
 function clueText(P, cl) {
   const name = (p) => P.people[p].name;
@@ -262,9 +156,72 @@ function clueText(P, cl) {
   }
 }
 
+// ---------- choice of the clues ----------
+/**
+ * Lower is better: varied clues, spread over everyone, few that only say where not to look and,
+ * past the easy level, some that link two people.
+ */
+function dullness(P, level, clues) {
+  const times = (key) => {
+    const n = {};
+    for (const cl of clues) n[key(cl)] = (n[key(cl)] ?? 0) + 1;
+    return Object.values(n);
+  };
+  const named = new Set(clues.flatMap((cl) => (cl.q === undefined ? [cl.p] : [cl.p, cl.q])));
+  return clues.length
+    + times((cl) => cl.t).reduce((sum, n) => sum + (n - 1) ** 2, 0) * 0.5
+    + times((cl) => cl.p).reduce((sum, n) => sum + (n - 1) ** 2, 0)
+    + (P.N - named.size) * 3
+    + (level === 'easy' ? 0 : Math.max(0, 2 - clues.filter((cl) => cl.q !== undefined).length) * 4)
+    + clues.filter((cl) => cl.t === 'notRoom' || cl.t === 'diff').length;
+}
+
+/**
+ * Draws sets of clues where none can be spared and that suit the level, and keeps the best.
+ * Returns null when this plan yields none.
+ */
+function chooseClues(P, level, tries = 1500, enough = 25) {
+  let best = null, found = 0;
+  for (let i = 0; i < tries && found < enough; i++) {
+    const pool = shuffle(candidateClues(P, level));
+    // Direct clues make the case easier: how many are drawn first varies from one try to the next.
+    const taste = rand() * 2;
+    const rank = new Map(pool.map((cl) => [cl, rand() + (cl.w === 1 ? -taste : 0) + (cl.t === 'notRoom' ? 0.5 : 0)]));
+    pool.sort((a, b) => rank.get(a) - rank.get(b));
+    let kept = [];
+    let from = 0;
+    while (countSolutions(P, kept) !== 1 && from < pool.length) kept = pool.slice(0, (from += 2));
+    if (countSolutions(P, kept) !== 1) return null;
+    // One pass is enough: a clue that is needed now stays needed once others have gone.
+    for (const cl of shuffle(kept.slice())) {
+      const without = kept.filter((x) => x !== cl);
+      if (countSolutions(P, without) === 1) kept = without;
+    }
+    if (!suits(P, kept, level)) continue;
+    found++;
+    const score = dullness(P, level, kept);
+    if (!best || score < best.score) best = { score, clues: kept };
+  }
+  if (!best) return null;
+  if (uselessClues(P, best.clues).length) throw new Error('a clue can be spared');
+  return best.clues.sort((a, b) => a.p - b.p);
+}
+
 // ---------- build one puzzle ----------
+function publish(P, level, clues) {
+  return {
+    level, N: P.N, nClues: clues.length, suppositions: level === 'hard' ? suppositions(P, clues) : 0,
+    rooms: P.rooms.map((r) => r.label),
+    roomOf: P.room, obj: P.obj,
+    people: P.people,
+    victim: P.victim, murderer: P.murderer,
+    solution: P.sol,
+    clues: clues.map((c) => ({ p: c.p, text: clueText(P, c), c: { t: c.t, p: c.p, q: c.q, v: c.v } })),
+  };
+}
+
 function build(level, N, k, forcedVictim) {
-  for (let attempt = 0; ; attempt++) {
+  for (;;) {
     const L = makeLayout(N, k);
     if (!L) continue;
     const P = { ...L };
@@ -281,38 +238,21 @@ function build(level, N, k, forcedVictim) {
       if (p === P.victim) P.people.push({ name: vic[0], g: vic[1], victim: true });
       else { const [nm, gg] = sus[si++]; P.people.push({ name: nm, g: gg }); }
     }
-    let clues = candidateClues(P, level);
-    if (countSolutions(P, clues).found !== 1) continue;
-    // remove clues: harder puzzles remove direct clues first
-    const order = shuffle(clues.slice());
-    if (level === 'hard') order.sort((a, b) => a.w - b.w);
-    if (level === 'medium') order.sort((a, b) => (a.w === 1 ? 0 : 1) - (b.w === 1 ? 0 : 1) || 0);
-    let kept = clues.slice();
-    for (const cl of order) {
-      const trial = kept.filter((x) => x !== cl);
-      if (countSolutions(P, trial).found === 1) kept = trial;
-    }
-    if (level === 'easy') {
-      // add back a couple of direct clues to smooth the start
-      const extra = shuffle(clues.filter((c) => !kept.includes(c) && (c.t === 'room' || c.t === 'on' || c.t === 'row')));
-      kept = kept.concat(extra.slice(0, 2));
-    }
-    const { nodes } = countSolutions(P, kept, 2);
-    const nClues = kept.length;
-    if (level === 'easy' && nodes > 40) continue;
-    if (level === 'medium' && (nodes < 12 || nodes > 400)) continue;
-    if (level === 'hard' && nodes < 40) continue;
-    kept.sort((a, b) => a.p - b.p);
-    return {
-      level, N, nodes, nClues,
-      rooms: P.rooms.map((r) => r.label),
-      roomOf: P.room, obj: P.obj,
-      people: P.people,
-      victim: P.victim, murderer: P.murderer,
-      solution: P.sol,
-      clues: kept.map((c) => ({ p: c.p, text: clueText(P, c), c: { t: c.t, p: c.p, q: c.q, v: c.v } })),
-    };
+    const clues = chooseClues(P, level, 200);
+    if (clues) return publish(P, level, clues);
   }
+}
+
+/** New clues for a published case, on the same plan and with the same solution. */
+function reclue(z) {
+  const P = {
+    N: z.N, k: z.rooms.length, room: z.roomOf, obj: z.obj, sol: z.solution, people: z.people,
+    victim: z.victim, murderer: z.murderer,
+    rooms: z.rooms.map((label) => ({ label, the: ROOM_NAMES.find((r) => r[1] === label)[0] })),
+  };
+  const clues = chooseClues(P, z.level);
+  if (!clues) throw new Error(`case ${z.id}: no set of clues suits its level`);
+  return publish(P, z.level, clues);
 }
 
 const plan = [
@@ -339,11 +279,21 @@ const appPlan = [
   ['hard', 7, 6], ['hard', 7, 6], ['hard', 7, 7], ['hard', 7, 7], ['hard', 8, 7],
   ['hard', 8, 7], ['hard', 8, 7], ['hard', 8, 8], ['hard', 8, 8], ['hard', 8, 8],
 ];
-const puzzles = (appOut ? appPlan : plan).map(([lv, N, k], i) => {
-  const t = Date.now();
-  const pz = build(lv, N, k, appOut ? APP_VICTIMS[i] : undefined);
-  console.error(`#${i + 1} ${lv} ${N}x${N} clues=${pz.nClues} nodes=${pz.nodes} (${Date.now() - t} ms)`);
-  return { id: i + 1, ...pz };
-});
-if (appOut) writeFileSync(appOut, `${JSON.stringify(puzzles)}\n`);
-else writeFileSync(new URL('./puzzles.js', import.meta.url), `// generated by gen.mjs\nwindow.PUZZLES = ${JSON.stringify(puzzles)};\n`);
+const report = (pz, id, since) => {
+  console.error(`#${id} ${pz.level} ${pz.N}x${pz.N} clues=${pz.nClues} suppositions=${pz.suppositions} (${Date.now() - since} ms)`);
+  return { id, ...pz };
+};
+const web = (puzzles) => `// generated by gen.mjs\nwindow.PUZZLES = ${JSON.stringify(puzzles)};\n`;
+if (reclueFile) {
+  const source = readFileSync(reclueFile, 'utf8');
+  const old = JSON.parse(source.slice(source.indexOf('['), source.lastIndexOf(']') + 1));
+  const puzzles = old.map((z) => { const t = Date.now(); return report(reclue(z), z.id, t); });
+  writeFileSync(reclueFile, reclueFile.endsWith('.js') ? web(puzzles) : `${JSON.stringify(puzzles)}\n`);
+} else {
+  const puzzles = (appOut ? appPlan : plan).map(([lv, N, k], i) => {
+    const t = Date.now();
+    return report(build(lv, N, k, appOut ? APP_VICTIMS[i] : undefined), i + 1, t);
+  });
+  if (appOut) writeFileSync(appOut, `${JSON.stringify(puzzles)}\n`);
+  else writeFileSync(new URL('./puzzles.js', import.meta.url), web(puzzles));
+}
