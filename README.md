@@ -6,7 +6,8 @@
 
 **Une maison, une victime, un seul coupable.** Sans Alibi est un jeu d'enquête et de logique pour
 Android et iPhone : on ne devine rien, on déduit tout. Trente affaires, de la mise en bouche en
-5×5 au casse-tête en 8×8, à résoudre hors ligne, sans compte et sans publicité.
+5×5 au casse-tête en 8×8, puis autant d'inédites que vous voulez, inventées par le téléphone
+lui-même. Le tout hors ligne, sans compte et sans publicité.
 
 [![App](https://github.com/LePhilippeDucTai/murdoku/actions/workflows/app.yml/badge.svg)](https://github.com/LePhilippeDucTai/murdoku/actions/workflows/app.yml)
 &nbsp;**[Télécharger la dernière version](https://github.com/LePhilippeDucTai/murdoku/releases/latest)**
@@ -69,11 +70,22 @@ Le niveau dit quel raisonnement il faut :
 - **Difficile** : par moments, il faut supposer quelqu'un sur une case et constater que cela ne
   tient pas. Une à trois suppositions bien choisies suffisent, jamais l'une dans l'autre.
 
+### Des affaires à volonté
+
+À l'accueil, sous « Affaires inédites », touchez un niveau : le téléphone invente une maison, un
+mobilier, un meurtre et juste assez de témoignages pour le résoudre. Ces affaires obéissent aux
+mêmes exigences que les trente autres : une seule solution, aucun témoignage en trop, et le
+raisonnement de leur niveau. Une fois l'une classée, **Nouvelle affaire** enchaîne sur la
+suivante.
+
+L'accueil garde les affaires en cours et les dernières classées. Une affaire inédite que vous
+n'avez pas commencée cède sa place à la suivante.
+
 ## Le jeu en images
 
 <table>
   <tr>
-    <td align="center"><img src="docs/captures/accueil.png" width="200" alt="L'accueil et ses trente plans"><br><sub>Trente plans, qui prennent leurs couleurs à mesure qu'on enquête</sub></td>
+    <td align="center"><img src="docs/captures/accueil.png" width="200" alt="L'accueil et ses trente plans"><br><sub>Des affaires inédites à volonté, et trente plans à colorer en enquêtant</sub></td>
     <td align="center"><img src="docs/captures/enquete.png" width="200" alt="Une enquête en cours"><br><sub>Le plan, les suspects, les témoignages</sub></td>
     <td align="center"><img src="docs/captures/temoignage.png" width="200" alt="Un témoignage situé sur le plan"><br><sub>Un témoignage touché s'éclaire sur le plan</sub></td>
     <td align="center"><img src="docs/captures/liste.png" width="200" alt="La liste des témoignages agrandie, le plan visible derrière"><br><sub>La liste se tire vers le haut, le plan reste visible derrière</sub></td>
@@ -181,8 +193,11 @@ s'asseoir sur une chaise, s'allonger sur un lit, se tenir sur un tapis.
 
 - **`app/`** : l'application, écrite en [Flutter](https://flutter.dev). Le plan et son mobilier
   sont dessinés à la main dans un `CustomPainter`, les règles vivent à part de l'interface, et
-  129 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
-- **`gen.mjs`** : le générateur d'affaires. Il tire un plan, un mobilier et une solution, rédige
+  141 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
+- **`app/lib/generator/`** : l'inventeur d'affaires de l'application. `deduction.dart` raisonne comme
+  un joueur et `generator.dart` s'en sert pour choisir les témoignages.
+  `dart run tool/invent.dart 300`, depuis `app/`, en imprime un lot à faire vérifier.
+- **`gen.mjs`** : le générateur des trente affaires livrées avec le jeu. Il tire un plan, un mobilier et une solution, rédige
   les témoignages qui la décrivent, puis retire tous ceux dont on peut se passer sans que la
   solution cesse d'être unique. `node gen.mjs --app app/assets/puzzles.json` réécrit les trente
   affaires de l'application ; avec `--reclue` au lieu de `--app`, il garde les plans et les

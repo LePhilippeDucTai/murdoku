@@ -281,7 +281,7 @@ class GameController extends ChangeNotifier {
     refusedCell = cell;
     refusals++;
     _say(
-      'Impossible de se tenir sur ${_withArticle(puzzle.furniture[cell]!)}.',
+      'Impossible de se tenir sur ${puzzle.furniture[cell]!.withArticle}.',
       Tone.bad,
     );
     store.buzz();
@@ -439,6 +439,7 @@ class GameController extends ChangeNotifier {
       return false;
     }
     progress.solved = true;
+    store.countSolved(puzzle);
     selected = null;
     tool = null;
     focusedClue = null;
@@ -522,13 +523,3 @@ class GameController extends ChangeNotifier {
     super.dispose();
   }
 }
-
-String _withArticle(Furniture f) => switch (f) {
-  Furniture.table => 'une table',
-  Furniture.plant => 'une plante',
-  Furniture.shelf => 'une \u00e9tag\u00e8re',
-  Furniture.piano => 'un piano',
-  Furniture.chair => 'une chaise',
-  Furniture.bed => 'un lit',
-  Furniture.rug => 'un tapis',
-};

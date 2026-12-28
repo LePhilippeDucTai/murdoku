@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/store.dart';
 import '../model/progress.dart';
 import '../model/puzzle.dart';
+import 'busy_label.dart';
 import 'game_screen.dart';
 import 'plan_painter.dart';
 import 'sheets.dart';
@@ -39,6 +40,7 @@ class HomeScreen extends StatelessWidget {
               onOpen: (z) => _open(context, z),
             );
             final cases = [
+              _InventedCases(store: store, onOpen: (z) => _open(context, z)),
               for (final level in Level.values)
                 _LevelCases(
                   level: level,
@@ -165,8 +167,8 @@ class _Cover extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 16),
                   child: next == null
                       ? Text(
-                          'Toutes les affaires sont classées. Vous pouvez '
-                          'rouvrir n’importe laquelle.',
+                          'Toutes les affaires sont classées. Inventez-en une '
+                          'nouvelle, ou rouvrez n’importe laquelle.',
                           style: t.titleMedium!.copyWith(color: ink),
                         )
                       : _NextCase(
@@ -246,7 +248,115 @@ class _NextCase extends StatelessWidget {
   }
 }
 
-/// The ten cases of a level, five to a row.
+/// The title of a group of cases, with how far the player has got on its right.
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle(this.title, this.count);
+  final String title;
+  final String count;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: Text(title, style: context.text.titleLarge)),
+      Text(count, style: context.text.bodySmall),
+    ],
+  );
+}
+
+/// Endless play: a button per level invents a case, and the latest ones stay at hand below.
+class _InventedCases extends StatefulWidget {
+  const _InventedCases({required this.store, required this.onOpen});
+
+  final Store store;
+  final void Function(Puzzle) onOpen;
+
+  @override
+  State<_InventedCases> createState() => _InventedCasesState();
+}
+
+class _InventedCasesState extends State<_InventedCases> {
+  /// The level of the case being invented.
+  Level? _inventing;
+
+  Future<void> _invent(Level level) async {
+    setState(() => _inventing = level);
+    try {
+      final z = await widget.store.invent(level);
+      if (mounted) widget.onOpen(z);
+    } finally {
+      if (mounted) setState(() => _inventing = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final solved = store.inventedSolved;
+    return _Column(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 24, 12, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _GroupTitle('Affaires inédites', switch (solved) {
+                    0 => '',
+                    1 => '1 classée',
+                    _ => '$solved classées',
+                  }),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Choisissez un niveau, le jeu invente une affaire.',
+                    style: context.text.bodyMedium!.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      for (final level in Level.values) ...[
+                        if (level != Level.values.first)
+                          const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _inventing == null
+                                ? () => _invent(level)
+                                : null,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            child: BusyLabel(
+                              level.label,
+                              busy: _inventing == level,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (store.invented.isNotEmpty) const SizedBox(height: 8),
+            _CaseGrid(
+              cases: store.invented,
+              store: store,
+              onOpen: widget.onOpen,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The cases of a level that come with the app.
 class _LevelCases extends StatelessWidget {
   const _LevelCases({
     required this.level,
@@ -257,8 +367,6 @@ class _LevelCases extends StatelessWidget {
   final Level level;
   final Store store;
   final void Function(Puzzle) onOpen;
-
-  static const _perRow = 5;
 
   @override
   Widget build(BuildContext context) {
@@ -275,40 +383,52 @@ class _LevelCases extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(level.label, style: context.text.titleLarge),
-                  ),
-                  Text(
-                    '$solved sur ${cases.length}',
-                    style: context.text.bodySmall,
-                  ),
-                ],
-              ),
+              child: _GroupTitle(level.label, '$solved sur ${cases.length}'),
             ),
             const SizedBox(height: 6),
-            for (var from = 0; from < cases.length; from += _perRow)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = from; i < from + _perRow; i++)
-                    Expanded(
-                      child: i < cases.length
-                          ? _CaseTile(
-                              puzzle: cases[i],
-                              progress: store.progressOf(cases[i]),
-                              onTap: () => onOpen(cases[i]),
-                            )
-                          : const SizedBox(),
-                    ),
-                ],
-              ),
+            _CaseGrid(cases: cases, store: store, onOpen: onOpen),
           ],
         ),
       ),
     );
   }
+}
+
+/// Cases as small plans, five to a row.
+class _CaseGrid extends StatelessWidget {
+  const _CaseGrid({
+    required this.cases,
+    required this.store,
+    required this.onOpen,
+  });
+
+  final List<Puzzle> cases;
+  final Store store;
+  final void Function(Puzzle) onOpen;
+
+  static const _perRow = 5;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (var from = 0; from < cases.length; from += _perRow)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = from; i < from + _perRow; i++)
+              Expanded(
+                child: i < cases.length
+                    ? _CaseTile(
+                        puzzle: cases[i],
+                        progress: store.progressOf(cases[i]),
+                        onTap: () => onOpen(cases[i]),
+                      )
+                    : const SizedBox(),
+              ),
+          ],
+        ),
+    ],
+  );
 }
 
 class _CaseTile extends StatelessWidget {

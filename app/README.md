@@ -1,8 +1,8 @@
 # Sans Alibi
 
 The mobile game: a Flutter app for Android and iOS (it also runs on the Linux desktop, which is
-handy for development). Thirty cases, ten per level, all with a single solution and no
-clue to spare.
+handy for development). Thirty cases, ten per level, and as many more as the player wants,
+invented on the device. All have a single solution and no clue to spare.
 
 ## Playing
 
@@ -129,6 +129,9 @@ ignored by git) with `storeFile=release.jks`, `storePassword`, `keyAlias=sans-al
 ## Layout
 
 - `lib/model/`: a case (`puzzle.dart`), the rules (`rules.dart`), a player's progress.
+- `lib/generator/`: invents cases. `deduction.dart` reasons as a player does, `generator.dart`
+  draws plans and picks the clues, `wording.dart` writes the sentences. To check a large batch:
+  `dart run tool/invent.dart 300 > cases.json`, then `python3 ../verify.py cases.json`.
 - `lib/game/game_controller.dart`: every move of a game in progress, without any widget.
 - `lib/data/store.dart`: the cases and what the device remembers (shared preferences).
 - `lib/ui/`: the screens. The plan and its furniture are drawn in `plan_painter.dart`; the

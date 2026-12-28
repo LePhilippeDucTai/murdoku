@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sans_alibi/data/store.dart';
+import 'package:sans_alibi/generator/generator.dart';
 import 'package:sans_alibi/main.dart';
 import 'package:sans_alibi/model/puzzle.dart';
 import 'package:sans_alibi/ui/board_view.dart';
@@ -24,7 +26,13 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues(saved);
-    store = Store(await SharedPreferences.getInstance(), puzzles);
+    final generator = CaseGenerator(Random(1));
+    store = Store(
+      await SharedPreferences.getInstance(),
+      puzzles,
+      inventor: (level, id, taken) async =>
+          generator.invent(level, id: id, taken: taken),
+    );
     await tester.pumpWidget(SansAlibiApp(store: store));
     await tester.pumpAndSettle();
   }
@@ -262,6 +270,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(progress.notes[b], {2});
     expect(progress.positions, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('an invented case, then another one', (tester) async {
+    await start(tester);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Moyen'));
+    await tester.pumpAndSettle();
+    final first = store.invented.single;
+    expect(first.level, Level.medium);
+    expect(find.text(first.caseTitle), findsOneWidget);
+
+    // All but one are in place already: only the end matters here.
+    final positions = store.progressOf(first).positions;
+    for (var p = 1; p < first.n; p++) {
+      positions[p] = first.solution[p];
+    }
+    final name = first.people[0].isVictim
+        ? 'Victime'
+        : first.people[0].firstName;
+    await tester.tap(find.text(name));
+    await tester.pump();
+    final board = tester.getRect(find.byType(BoardView));
+    final s = (board.width - BoardView.gutter) / first.n;
+    await tester.tapAt(
+      board.topLeft +
+          Offset(
+            BoardView.gutter + (first.colOf(first.solution[0]) + 0.5) * s,
+            BoardView.gutter + (first.rowOf(first.solution[0]) + 0.5) * s,
+          ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Conclure'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(first.people[first.murderer].firstName).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nouvelle affaire'));
+    await tester.pumpAndSettle();
+    final second = store.invented.first;
+    expect(second.id, isNot(first.id));
+    expect(second.level, Level.medium);
+    expect(find.text(second.caseTitle), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('1 classée'), findsOneWidget);
     await finish(tester);
   });
 
