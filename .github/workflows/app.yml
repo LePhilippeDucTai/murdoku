@@ -92,7 +92,8 @@ jobs:
   ios:
     name: iOS app (unsigned)
     needs: test
-    runs-on: macos-latest
+    # From April 2027 Apple refuses apps built with an older SDK; macos-latest still has Xcode 26.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -131,7 +132,7 @@ jobs:
     name: Sign and send to TestFlight
     if: startsWith(github.ref, 'refs/tags/v') || inputs.testflight
     needs: ios
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
