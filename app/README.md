@@ -41,6 +41,8 @@ builds it twice and keeps the results as downloadable artifacts of the run:
 - `sans-alibi-<version>-android.apk`: one release APK for 32-bit and 64-bit ARM devices.
 - `sans-alibi-<version>-ios-unsigned.ipa`: built on a macOS runner without any Apple account.
 
+A third artifact, `xcode-archive`, is the unsigned Xcode archive that the TestFlight job signs.
+
 Pushing a tag such as `v1.2.0` does the same with `1.2.0` as the app's version, then attaches
 both files to the GitHub release of that tag, creating it if needed. Outside a tag the version
 in the file names is `dev`.
@@ -49,6 +51,39 @@ The repository is public, so these runs are free. An iPhone refuses an app that 
 the `.ipa` has to be signed before it can be installed. A free Apple ID can sign it for your own
 iPhone, for seven days at a time and three apps at most; TestFlight and the App Store need the
 paid Apple Developer Program.
+
+### Sending the iOS releases to TestFlight
+
+On a version tag, the `testflight` job signs the archive with an Apple distribution certificate
+managed by Apple and uploads it to App Store Connect. It needs the paid Apple Developer Program
+and this one-time setup:
+
+1. Register the App ID `io.github.lephilippeductai.sansAlibi` (explicit, no capability) under
+   [Identifiers](https://developer.apple.com/account/resources/identifiers/list).
+2. Create the app with that bundle ID in [App Store Connect](https://appstoreconnect.apple.com/apps).
+3. Generate a team key under Users and Access → Integrations → App Store Connect API. Apple does
+   not document the role that signing in the cloud requires; Admin is the safe choice. The `.p8`
+   file can be downloaded only once.
+4. Store four repository secrets. `gh` asks for the first three, so they stay out of the shell
+   history:
+
+   ```sh
+   gh secret set ASC_KEY_ID
+   gh secret set ASC_ISSUER_ID
+   gh secret set APPLE_TEAM_ID
+   gh secret set ASC_KEY_P8 < AuthKey_XXXXXXXXXX.p8
+   ```
+
+5. In the app's TestFlight tab, create an internal group with automatic distribution, add
+   yourself to it, and install the TestFlight app on the iPhone.
+
+Without these secrets the job says so and succeeds, and the release is published as usual. To try
+the setup without publishing a release, run the workflow by hand from the Actions tab with "Send
+this build to TestFlight" ticked. Tags must be plain numbers, such as `v1.2.0`: Apple refuses
+anything else as a version. A TestFlight build expires after 90 days.
+
+`ITSAppUsesNonExemptEncryption` is false in `Info.plist` because the app contains no encryption
+and makes no network request. Revisit it if that changes.
 
 ### Signing the Android releases
 
