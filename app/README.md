@@ -29,23 +29,49 @@ flutter build apk --release       # Android: build/app/outputs/flutter-apk/app-r
 flutter build ipa                 # iOS: on a Mac with Xcode, after choosing a signing team
 ```
 
-The Android release build is signed with the debug key, which is enough to install the APK on
-your own phone. Publishing on a store needs a real key: see `android/app/build.gradle.kts`.
+Without a key of its own the Android release build is signed with the debug key, which is enough
+to install the APK on your own phone. See "Signing the Android releases" below.
 
-## Continuous integration
+## Continuous integration and releases
 
 `.github/workflows/app.yml` runs on every pull request and every push to `main` that touches
 `app/`, and can be started by hand from the Actions tab. It analyses and tests the app, then
 builds it twice and keeps the results as downloadable artifacts of the run:
 
-- `sans-alibi-android`: the release APKs, one per processor architecture.
-- `sans-alibi-ios-unsigned`: `sans-alibi-unsigned.ipa`, built on a macOS runner without any Apple
-  account.
+- `sans-alibi-<version>-android.apk`: one release APK for 32-bit and 64-bit ARM devices.
+- `sans-alibi-<version>-ios-unsigned.ipa`: built on a macOS runner without any Apple account.
+
+Pushing a tag such as `v1.2.0` does the same with `1.2.0` as the app's version, then attaches
+both files to the GitHub release of that tag, creating it if needed. Outside a tag the version
+in the file names is `dev`.
 
 The repository is public, so these runs are free. An iPhone refuses an app that is not signed:
 the `.ipa` has to be signed before it can be installed. A free Apple ID can sign it for your own
 iPhone, for seven days at a time and three apps at most; TestFlight and the App Store need the
 paid Apple Developer Program.
+
+### Signing the Android releases
+
+Android installs an update over the previous version only when both carry the same signature.
+Without a key of its own, each run signs the APK with the debug key of its runner, which is
+different every time: the APK installs, but never as an update. To give every release the same
+signature, create a key once and hand it to the workflow as two repository secrets
+(Settings → Secrets and variables → Actions):
+
+```sh
+keytool -genkeypair -keystore sans-alibi.jks -alias sans-alibi \
+  -keyalg RSA -keysize 2048 -validity 10000      # asks for a password
+base64 -w0 sans-alibi.jks                        # the value of ANDROID_KEYSTORE_BASE64
+```
+
+- `ANDROID_KEYSTORE_BASE64`: the output of the second command.
+- `ANDROID_KEYSTORE_PASSWORD`: the password given to the first.
+
+Keep `sans-alibi.jks` and its password somewhere safe and out of the repository: losing them
+means the next release cannot update the installed ones. To sign a local build with the same
+key, copy the keystore to `android/release.jks` and write `android/key.properties` (both are
+ignored by git) with `storeFile=release.jks`, `storePassword`, `keyAlias=sans-alibi` and
+`keyPassword`.
 
 ## Layout
 
@@ -59,6 +85,9 @@ paid Apple Developer Program.
   them: `dart run flutter_launcher_icons && dart run flutter_native_splash:create`.
 - `test/screenshots_test.dart` renders the main screens to PNG files for review:
   `SHOTS_DIR=/some/folder flutter test test/screenshots_test.dart`.
+- `tool/update_showcase.sh` takes those screenshots and renders the pictures of the repository's
+  README from them (`docs/vitrine.png`, `docs/captures/`). Run it whenever the look of the app
+  changes. It needs Node with Playwright.
 
 The fonts, Inter and Playfair Display, are bundled under the SIL Open Font License
 (`assets/fonts/OFL-*.txt`).
