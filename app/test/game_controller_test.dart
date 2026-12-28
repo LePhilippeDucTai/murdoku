@@ -1,0 +1,202 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sans_alibi/data/store.dart';
+import 'package:sans_alibi/game/game_controller.dart';
+import 'package:sans_alibi/model/puzzle.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final puzzles = Puzzle.listFromJson(
+    File('assets/puzzles.json').readAsStringSync(),
+  );
+  final z = puzzles.first;
+  late Store store;
+  late GameController game;
+
+  /// A free cell where [person] does not belong.
+  int wrongCellFor(int person) {
+    return [
+      for (var c = 0; c < z.cellCount; c++)
+        if (!z.isBlocked(c) && !z.solution.contains(c)) c,
+    ].first;
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    store = Store(await SharedPreferences.getInstance(), puzzles);
+    game = GameController(store, z, random: Random(1));
+  });
+
+  test('a tap places the selected person, a second tap on them picks them up again', () {
+    game.select(1);
+    game.tapCell(z.solution[1]);
+    expect(game.positions, {1: z.solution[1]});
+    expect(game.selected, isNull, reason: 'placing someone ends the selection');
+
+    game.tapCell(z.solution[1]);
+    expect(game.selected, 1, reason: 'tapping a placed person selects them');
+    game.tapCell(z.solution[1]);
+    expect(
+      game.positions,
+      isEmpty,
+      reason: 'tapping them again sends them back',
+    );
+  });
+
+  test('tapping the plan with nobody selected asks to pick someone', () {
+    game.tapCell(z.solution[0]);
+    expect(game.positions, isEmpty);
+    expect(game.message, isNotNull);
+  });
+
+  test('nobody can stand on blocking furniture', () {
+    final blocked = [
+      for (var c = 0; c < z.cellCount; c++)
+        if (z.isBlocked(c)) c,
+    ].first;
+    expect(game.place(0, blocked), isFalse);
+    expect(game.positions, isEmpty);
+    expect(game.refusedCell, blocked);
+    expect(game.message!.tone, Tone.bad);
+  });
+
+  test('dropping someone on an occupied cell swaps the two', () {
+    game.place(0, z.solution[0]);
+    game.place(1, z.solution[1]);
+    game.place(0, z.solution[1]);
+    expect(game.positions, {0: z.solution[1], 1: z.solution[0]});
+
+    // Coming from the tray, the newcomer sends the occupant back.
+    game.place(2, z.solution[1]);
+    expect(game.positions, {2: z.solution[1], 1: z.solution[0]});
+  });
+
+  test('two people on a row are flagged', () {
+    final row = [
+      for (var c = 0; c < z.n; c++)
+        if (!z.isBlocked(c)) c,
+    ];
+    game.place(0, row[0]);
+    game.place(1, row[1]);
+    expect(game.conflicts, {0, 1});
+    expect(game.message!.tone, Tone.bad);
+  });
+
+  test('undo walks back through moves and crosses', () {
+    game.place(0, z.solution[0]);
+    game.longPressCell(wrongCellFor(0));
+    expect(game.progress.marks, hasLength(1));
+    game.undo();
+    expect(game.progress.marks, isEmpty);
+    expect(game.positions, {0: z.solution[0]});
+    game.undo();
+    expect(game.positions, isEmpty);
+    expect(game.canUndo, isFalse);
+  });
+
+  test('a stroke of crosses is undone in one step', () {
+    final free = [
+      for (var c = 0; c < z.cellCount; c++)
+        if (!z.isBlocked(c)) c,
+    ].take(3).toList();
+    game.beginMarkStroke();
+    for (final c in free) {
+      game.setMark(c, true);
+    }
+    expect(game.progress.marks, free.toSet());
+    game.undo();
+    expect(game.progress.marks, isEmpty);
+  });
+
+  test('placing someone clears the cross under them', () {
+    game.longPressCell(z.solution[0]);
+    expect(game.progress.marks, {z.solution[0]});
+    game.place(0, z.solution[0]);
+    expect(game.progress.marks, isEmpty);
+  });
+
+  test('a check counts the misplaced people and points at them', () {
+    expect(game.check(), isFalse);
+    game.place(0, z.solution[0]);
+    expect(game.check(), isFalse);
+    expect(game.message!.tone, Tone.good);
+
+    game.place(1, wrongCellFor(1));
+    expect(game.check(), isFalse);
+    expect(game.wrongPeople, {1});
+    expect(game.message!.tone, Tone.bad);
+    expect(game.progress.checks, 3);
+  });
+
+  test('a hint first takes back a mistake, then reveals someone other than the victim', () {
+    game.place(1, wrongCellFor(1));
+    game.hint();
+    expect(game.positions, isEmpty);
+
+    game.hint();
+    expect(game.positions, hasLength(1));
+    final revealed = game.positions.keys.single;
+    expect(revealed, isNot(z.victim));
+    expect(game.positions[revealed], z.solution[revealed]);
+    expect(game.progress.hints, 2);
+  });
+
+  test('the case closes only on the right accusation, and stays closed', () {
+    for (var p = 0; p < z.n; p++) {
+      game.place(p, z.solution[p]);
+    }
+    expect(game.check(), isTrue);
+    final innocent = [
+      for (var p = 0; p < z.n; p++)
+        if (p != z.victim && p != z.murderer) p,
+    ].first;
+    expect(game.accuse(innocent), isFalse);
+    expect(game.solved, isFalse);
+    expect(game.accuse(z.murderer), isTrue);
+    expect(game.solved, isTrue);
+
+    game.remove(0);
+    game.tapCell(0);
+    expect(
+      game.positions,
+      hasLength(z.n),
+      reason: 'a closed case can no longer be changed',
+    );
+  });
+
+  test('progress survives a restart of the app', () async {
+    game.place(0, z.solution[0]);
+    game.longPressCell(wrongCellFor(0));
+    game.toggleStruck(0);
+    game.addSecond();
+    game.saveNow();
+
+    final reopened = Store(
+      await SharedPreferences.getInstance(),
+      puzzles,
+    ).progressOf(z);
+    expect(reopened.positions, {0: z.solution[0]});
+    expect(reopened.marks, hasLength(1));
+    expect(reopened.struck, {0});
+    expect(reopened.seconds, 1);
+    expect(reopened.history, hasLength(2));
+  });
+
+  test('starting a case again wipes it', () {
+    game.place(0, z.solution[0]);
+    game.reset();
+    expect(game.positions, isEmpty);
+    expect(store.progressOf(z).started, isFalse);
+  });
+
+  test('the home screen offers the last unfinished case, then the first unsolved one', () {
+    expect(store.nextCase, puzzles[0]);
+    store.lastCase = puzzles[4];
+    expect(store.nextCase, puzzles[4]);
+    store.progressOf(puzzles[4]).solved = true;
+    expect(store.nextCase, puzzles[0]);
+  });
+}
