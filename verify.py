@@ -1,9 +1,10 @@
-"""Independent brute-force check: every puzzle in puzzles.js has exactly one solution,
-equal to the stored one, and the murderer is the only other person in the victim's room."""
+"""Independent brute-force check: every puzzle in puzzles.js (or in the file given as argument,
+such as the app's puzzles.json) has exactly one solution, equal to the stored one, and the murderer
+is the only other person in the victim's room."""
 import itertools, json, pathlib, sys
 
 BLOCKED = {"table", "plante", "etagere", "piano"}
-src = pathlib.Path(__file__).with_name("puzzles.js").read_text()
+src = (pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).with_name("puzzles.js")).read_text()
 puzzles = json.loads(src[src.index("["): src.rindex("]") + 1])
 
 def solutions(pz):

@@ -1,0 +1,230 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sans_alibi/data/store.dart';
+import 'package:sans_alibi/main.dart';
+import 'package:sans_alibi/model/puzzle.dart';
+import 'package:sans_alibi/ui/board_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  final puzzles = Puzzle.listFromJson(
+    File('assets/puzzles.json').readAsStringSync(),
+  );
+  final z = puzzles.first;
+  late Store store;
+
+  Future<void> start(
+    WidgetTester tester, {
+    Map<String, Object> saved = const {'seenRules': true},
+  }) async {
+    tester.view
+      ..physicalSize = const Size(412, 915)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues(saved);
+    store = Store(await SharedPreferences.getInstance(), puzzles);
+    await tester.pumpWidget(SansAlibiApp(store: store));
+    await tester.pumpAndSettle();
+  }
+
+  /// Leaves the case screen so that its clock stops before the test ends.
+  Future<void> finish(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  }
+
+  Offset cell(WidgetTester tester, int index) {
+    final board = tester.getRect(find.byType(BoardView));
+    final s = (board.width - BoardView.gutter) / z.n;
+    return board.topLeft +
+        Offset(
+          BoardView.gutter + (z.colOf(index) + 0.5) * s,
+          BoardView.gutter + (z.rowOf(index) + 0.5) * s,
+        );
+  }
+
+  String trayName(int person) =>
+      z.people[person].isVictim ? 'Victime' : z.people[person].firstName;
+
+  testWidgets('the rules open by themselves the first time only', (
+    tester,
+  ) async {
+    await start(tester, saved: {});
+    await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Comment jouer'), findsOneWidget);
+    expect(store.seenRules, isTrue);
+
+    // Close the sheet by its scrim, go back, and open the case again: no rules this time.
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('Comment jouer'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Comment jouer'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('a whole case, from the home screen to the next case', (
+    tester,
+  ) async {
+    await start(tester);
+    expect(find.text('Sans Alibi'), findsOneWidget);
+    expect(find.text('30 affaires vous attendent'), findsOneWidget);
+
+    await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text(z.caseTitle), findsOneWidget);
+    expect(find.text('V\u00e9rifier'), findsOneWidget);
+
+    for (var p = 0; p < z.n; p++) {
+      await tester.tap(find.text(trayName(p)));
+      await tester.pump();
+      await tester.tapAt(cell(tester, z.solution[p]));
+      await tester.pumpAndSettle();
+    }
+    expect(store.progressOf(z).positions, {
+      for (var p = 0; p < z.n; p++) p: z.solution[p],
+    });
+
+    await tester.tap(find.text('Conclure'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Qui a tu\u00e9'), findsOneWidget);
+
+    final innocent = [
+      for (var p = 0; p < z.n; p++)
+        if (p != z.victim && p != z.murderer) p,
+    ].first;
+    await tester.tap(find.text(z.people[innocent].firstName).last);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('n\u2019\u00e9tait pas dans la pi\u00e8ce'),
+      findsOneWidget,
+    );
+    expect(store.progressOf(z).solved, isFalse);
+
+    await tester.tap(find.text(z.people[z.murderer].firstName).last);
+    await tester.pumpAndSettle();
+    expect(find.text('AFFAIRE CLASS\u00c9E'), findsOneWidget);
+    expect(store.progressOf(z).solved, isTrue);
+
+    await tester.tap(find.text('Affaire suivante'));
+    await tester.pumpAndSettle();
+    expect(find.text(puzzles[1].caseTitle), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('1 sur 30 affaires class\u00e9es'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets(
+    'people can be dragged from the tray, between cells and off the plan',
+    (tester) async {
+      await start(tester);
+      await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      final progress = store.progressOf(z);
+      final free = [
+        for (var c = 0; c < z.cellCount; c++)
+          if (!z.isBlocked(c)) c,
+      ];
+
+      // The carried badge floats above the finger, and lands on the cell under the badge.
+      Future<void> drag(Offset from, Offset to) async {
+        final board = tester.getRect(find.byType(BoardView));
+        final lift = Offset(
+          0,
+          ((board.width - BoardView.gutter) / z.n * 0.95).clamp(36, 1000),
+        );
+        final gesture = await tester.startGesture(from);
+        await gesture.moveBy(const Offset(0, -30));
+        await tester.pump();
+        await gesture.moveTo(to + lift);
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      await drag(
+        tester.getCenter(find.text(trayName(1))),
+        cell(tester, free[0]),
+      );
+      expect(progress.positions, {1: free[0]});
+
+      await drag(cell(tester, free[0]), cell(tester, free[1]));
+      expect(progress.positions, {1: free[1]});
+
+      final board = tester.getRect(find.byType(BoardView));
+      await drag(
+        cell(tester, free[1]),
+        board.bottomCenter + const Offset(0, 220),
+      );
+      expect(progress.positions, isEmpty);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'a long press crosses a cell out, and the cross mode paints several',
+    (tester) async {
+      await start(tester);
+      await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      final progress = store.progressOf(z);
+      final row = [
+        for (var c = 0; c < z.cellCount; c++)
+          if (!z.isBlocked(c)) c,
+      ];
+
+      await tester.longPressAt(cell(tester, row[0]));
+      await tester.pumpAndSettle();
+      expect(progress.marks, {row[0]});
+
+      await tester.tap(find.text('Croix'));
+      await tester.pump();
+      await tester.tapAt(cell(tester, row[1]));
+      await tester.pump();
+      expect(progress.marks, {row[0], row[1]});
+
+      await tester.tap(find.text('Annuler'));
+      await tester.pump();
+      expect(progress.marks, {row[0]});
+      await finish(tester);
+    },
+  );
+
+  testWidgets('a saved case is offered again on the home screen', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(trayName(0)));
+    await tester.pump();
+    await tester.tapAt(cell(tester, z.solution[0]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Reprendre'), findsOneWidget);
+    expect(find.text('1 sur ${z.n}'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('focusing a statement and striking it', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Ouvrir le dossier'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    final first = find.textContaining(z.clues.first.text, findRichText: true);
+    expect(first, findsOneWidget);
+    await tester.tap(find.byTooltip('Barrer cet indice').first);
+    await tester.pumpAndSettle();
+    expect(store.progressOf(z).struck, {0});
+    expect(find.text('1 sur ${z.clues.length} barr\u00e9s'), findsOneWidget);
+    await finish(tester);
+  });
+}

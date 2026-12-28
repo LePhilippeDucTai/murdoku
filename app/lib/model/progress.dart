@@ -1,0 +1,89 @@
+import 'dart:convert';
+
+/// Everything the player has done on one case. Saved after every move.
+class CaseProgress {
+  CaseProgress();
+
+  factory CaseProgress.fromJson(Map<String, dynamic> j) {
+    return CaseProgress()
+      ..positions = {
+        for (final e in (j['pos'] as Map<String, dynamic>).entries)
+          int.parse(e.key): e.value as int,
+      }
+      ..marks = {...(j['marks'] as List).cast<int>()}
+      ..struck = {...(j['struck'] as List).cast<int>()}
+      ..solved = j['solved'] as bool
+      ..seconds = j['seconds'] as int
+      ..hints = j['hints'] as int
+      ..checks = j['checks'] as int
+      ..history = (j['history'] as List).cast<String>();
+  }
+
+  static CaseProgress? decode(String? source) {
+    if (source == null) return null;
+    try {
+      return CaseProgress.fromJson(jsonDecode(source) as Map<String, dynamic>);
+    } on Object {
+      // A save written by another version that cannot be read is dropped rather than crashing.
+      return null;
+    }
+  }
+
+  /// Person index to cell.
+  Map<int, int> positions = {};
+
+  /// Cells crossed out by the player.
+  Set<int> marks = {};
+
+  /// Clues the player has struck through.
+  Set<int> struck = {};
+  bool solved = false;
+  int seconds = 0;
+  int hints = 0;
+  int checks = 0;
+
+  /// Earlier boards, newest last, for undo.
+  List<String> history = [];
+
+  bool get started =>
+      positions.isNotEmpty || marks.isNotEmpty || struck.isNotEmpty || solved;
+
+  static const _historyLimit = 60;
+
+  void remember() {
+    history.add(jsonEncode({'pos': _positionsJson(), 'marks': marks.toList()}));
+    if (history.length > _historyLimit) history.removeAt(0);
+  }
+
+  /// Restores the previous board. Returns false when there is nothing to undo.
+  bool undo() {
+    if (history.isEmpty) return false;
+    final j = jsonDecode(history.removeLast()) as Map<String, dynamic>;
+    positions = {
+      for (final e in (j['pos'] as Map<String, dynamic>).entries)
+        int.parse(e.key): e.value as int,
+    };
+    marks = {...(j['marks'] as List).cast<int>()};
+    return true;
+  }
+
+  Map<String, int> _positionsJson() => {
+    for (final e in positions.entries) '${e.key}': e.value,
+  };
+
+  String encode() => jsonEncode({
+    'pos': _positionsJson(),
+    'marks': marks.toList(),
+    'struck': struck.toList(),
+    'solved': solved,
+    'seconds': seconds,
+    'hints': hints,
+    'checks': checks,
+    'history': history,
+  });
+}
+
+String formatDuration(int seconds) {
+  final m = seconds ~/ 60, s = seconds % 60;
+  return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+}
