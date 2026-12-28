@@ -59,39 +59,33 @@ flutter:
     - assets/puzzles.json
 
   fonts:
-    - family: Inter
+    - family: Libre Franklin
       fonts:
-        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/LibreFranklin-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Inter-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Inter-SemiBold.ttf
+        - asset: assets/fonts/LibreFranklin-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/Inter-Bold.ttf
+        - asset: assets/fonts/LibreFranklin-Bold.ttf
           weight: 700
-    - family: Playfair Display
-      fonts:
-        - asset: assets/fonts/PlayfairDisplay-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/PlayfairDisplay-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/PlayfairDisplay-ExtraBold.ttf
+        - asset: assets/fonts/LibreFranklin-ExtraBold.ttf
           weight: 800
 
 # Launcher icons: dart run flutter_launcher_icons
 flutter_launcher_icons:
   image_path: assets/icon/icon.png
   android: true
-  adaptive_icon_background: "#1C1824"
+  adaptive_icon_background: "#FFD21F"
   adaptive_icon_foreground: assets/icon/foreground.png
   ios: true
   remove_alpha_ios: true
-  background_color_ios: "#1C1824"
+  background_color_ios: "#FFD21F"
 
 # Launch screen: dart run flutter_native_splash:create
 flutter_native_splash:
-  color: "#15121B"
+  color: "#FFD21F"
+  color_dark: "#15171B"
   image: assets/icon/splash.png
   android_12:
-    color: "#15121B"
+    color: "#FFD21F"
+    color_dark: "#15171B"
     image: assets/icon/splash_android12.png

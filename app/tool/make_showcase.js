@@ -24,52 +24,42 @@ const gallery = [
   ['accueil', 'pixel-home', 412],
   ['enquete', 'pixel-game', 412],
   ['temoignage', 'pixel-game-clue', 412],
+  ['liste', 'pixel-game-list', 412],
   ['accusation', 'pixel-accusation', 412],
+  ['verdict', 'pixel-solved', 412],
+  ['nuit', 'night-game', 412],
   ['tablette', 'tablet-game', 1180],
 ];
 // The three screens of the banner, left to right.
 const banner = ['pixel-home', 'pixel-game-clue', 'pixel-solved'];
 
 const fonts = `
-  @font-face { font-family: Playfair; font-weight: 800;
-    src: url(${url(path.join(assets, 'fonts/PlayfairDisplay-ExtraBold.ttf'))}); }
-  @font-face { font-family: Inter; font-weight: 500;
-    src: url(${url(path.join(assets, 'fonts/Inter-Medium.ttf'))}); }
-  @font-face { font-family: Inter; font-weight: 600;
-    src: url(${url(path.join(assets, 'fonts/Inter-SemiBold.ttf'))}); }`;
+  @font-face { font-family: Franklin; font-weight: 800;
+    src: url(${url(path.join(assets, 'fonts/LibreFranklin-ExtraBold.ttf'))}); }
+  @font-face { font-family: Franklin; font-weight: 400;
+    src: url(${url(path.join(assets, 'fonts/LibreFranklin-Regular.ttf'))}); }`;
 
 const bannerHtml = `<!doctype html><meta charset="utf-8"><style>${fonts}
   * { margin: 0; box-sizing: border-box; }
-  body { width: 1280px; height: 600px; overflow: hidden; background: #15121B; position: relative;
-    font-family: Inter; color: #F4EDDF; }
-  body::before { content: ''; position: absolute; inset: 0;
-    background: radial-gradient(620px 420px at 78% 46%, rgba(227, 181, 90, .20), transparent 70%),
-      radial-gradient(520px 380px at 8% 108%, rgba(191, 215, 232, .10), transparent 70%); }
-  .text { position: absolute; left: 76px; top: 112px; width: 500px; }
-  .icon { width: 92px; height: 92px; border-radius: 22px; display: block;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
-  h1 { font-family: Playfair; font-weight: 800; font-size: 88px; line-height: 1; margin-top: 30px;
-    letter-spacing: -1px; }
-  p { font-size: 25px; line-height: 1.35; font-weight: 500; color: #A9A1B8; margin-top: 18px; }
-  ul { list-style: none; padding: 0; margin-top: 34px; display: flex; flex-wrap: wrap; gap: 10px; }
-  li { font-size: 16px; font-weight: 600; color: #E3B55A; border: 1.5px solid rgba(227, 181, 90, .45);
-    border-radius: 999px; padding: 8px 16px; }
-  .phone { position: absolute; width: 208px; border-radius: 26px; border: 5px solid #2B2637;
-    box-shadow: 0 24px 50px rgba(0, 0, 0, .55); display: block; }
+  body { width: 1280px; height: 600px; overflow: hidden; background: #FFD21F; position: relative;
+    font: 400 26px/1.4 Franklin; color: #15171B; }
+  .text { position: absolute; left: 72px; bottom: 64px; width: 460px; }
+  h1 { font-weight: 800; font-size: 92px; line-height: .95; letter-spacing: -2.5px; }
+  p { margin-top: 22px; }
+  .phone { position: absolute; top: 56px; width: 220px; border-radius: 22px;
+    border: 6px solid #15171B; display: block; }
 </style>
 <div class="text">
-  <img class="icon" src="${url(path.join(assets, 'icon/icon.png'))}">
-  <h1>Sans Alibi</h1>
-  <p>Une maison, une victime,<br>un seul coupable.</p>
-  <ul><li>30 affaires</li><li>Android et iPhone</li><li>Hors ligne, sans publicité</li></ul>
+  <h1>Sans<br>Alibi</h1>
+  <p>Une maison, une victime, un seul coupable. 30 affaires à résoudre hors ligne, sur Android et iPhone.</p>
 </div>
-<img class="phone" style="left: 588px; top: 96px; transform: rotate(-4deg)" src="${shot(banner[0])}">
-<img class="phone" style="left: 812px; top: 58px" src="${shot(banner[1])}">
-<img class="phone" style="left: 1036px; top: 96px; transform: rotate(4deg)" src="${shot(banner[2])}">`;
+<img class="phone" style="left: 540px" src="${shot(banner[0])}">
+<img class="phone" style="left: 780px" src="${shot(banner[1])}">
+<img class="phone" style="left: 1020px" src="${shot(banner[2])}">`;
 
 const captureHtml = (name, width) => `<!doctype html><style>
   * { margin: 0; } html, body { background: transparent; }
-  img { display: block; width: ${width}px; border-radius: ${width > 600 ? 22 : 30}px; }
+  img { display: block; width: ${width}px; border: 1px solid #868B95; border-radius: ${width > 600 ? 16 : 24}px; }
 </style><img src="${shot(name)}">`;
 
 (async () => {

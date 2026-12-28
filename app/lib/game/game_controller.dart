@@ -63,6 +63,12 @@ class GameController extends ChangeNotifier {
 
   Set<int> get conflicts => peopleInConflict(puzzle, positions);
 
+  /// The cells of each two people who share a row or a column.
+  List<(int, int)> get clashes => [
+    for (final (a, b) in clashingPairs(puzzle, positions))
+      (positions[a]!, positions[b]!),
+  ];
+
   /// Free cells that share a row or a column with someone, when the visual aid is on.
   Set<int> get shadedCells {
     // Once everyone is placed every row is taken: shading would only darken the whole plan.
@@ -340,6 +346,17 @@ class GameController extends ChangeNotifier {
 
   void focusClue(int clue) {
     focusedClue = focusedClue == clue ? null : clue;
+    message = null;
+    if (focusedClue != null && highlightedCells == null) {
+      // Only a statement about two people cannot be drawn, for want of exactly one of them.
+      final c = puzzle.clues[clue];
+      _say(
+        positions.containsKey(c.p)
+            ? 'Les deux personnes sont d\u00e9j\u00e0 sur le plan.'
+            : 'Placez d\u2019abord ${puzzle.people[c.p].firstName} ou '
+                  '${puzzle.people[c.q!].firstName} pour le voir sur le plan.',
+      );
+    }
     store.tick();
     notifyListeners();
   }

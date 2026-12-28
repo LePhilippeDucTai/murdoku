@@ -15,6 +15,20 @@ class SuspectTray extends StatelessWidget {
   final GameController game;
   final DragState drag;
 
+  /// The width each of [count] people has in a row of [width].
+  static double _slotFor(double width, int count) =>
+      math.min(width / count, 68.0);
+  static double _sizeFor(double slot) => math.min(slot - 8, 44.0);
+
+  // The longest name sets the size of all of them.
+  static double _nameSizeFor(double slot) => (slot * 0.205).clamp(9.0, 12.0);
+
+  /// The height of the row, known ahead so that the statements can slide over it.
+  static double heightFor(double width, int count) {
+    final slot = _slotFor(width, count);
+    return (_sizeFor(slot) + _nameSizeFor(slot) * 1.2 + 17).ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final people = game.puzzle.people;
@@ -29,8 +43,8 @@ class SuspectTray extends StatelessWidget {
       builder: (context, _) {
         return LayoutBuilder(
           builder: (context, constraints) {
-            final slot = math.min(constraints.maxWidth / people.length, 64.0);
-            final size = math.min(slot - 8, 44.0);
+            final slot = _slotFor(constraints.maxWidth, people.length);
+            final size = _sizeFor(slot);
             return Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -67,6 +81,8 @@ class _Suspect extends StatelessWidget {
   final DragState drag;
   final int person;
   final double size;
+
+  /// The width each person has in the row.
   final double slot;
 
   @override
@@ -74,6 +90,7 @@ class _Suspect extends StatelessWidget {
     final who = game.puzzle.people[person];
     final selected = game.selected == person;
     final cell = game.positions[person];
+    final colors = context.colors;
     final carried = drag.person == person;
     final name = who.isVictim ? 'Victime' : who.firstName;
     return Semantics(
@@ -90,47 +107,40 @@ class _Suspect extends StatelessWidget {
         onPanUpdate: (d) => drag.update(d.globalPosition),
         onPanEnd: (_) => drag.end(),
         onPanCancel: drag.cancel,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.fromLTRB(1, 6, 1, 5),
+          decoration: BoxDecoration(
+            color: selected
+                ? colors.secondary
+                : colors.secondary.withValues(alpha: 0),
+            borderRadius: rounded,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedScale(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutBack,
-                scale: selected ? 1.12 : 1,
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 160),
-                  opacity: carried
-                      ? 0.25
-                      : (cell != null && !selected ? 0.38 : 1),
-                  child: PersonToken(
-                    who,
-                    size: size,
-                    ring: selected ? TokenRing.selected : TokenRing.none,
-                  ),
-                ),
+              // Someone who is out on the plan leaves an empty slot behind.
+              PersonToken(
+                who,
+                size: size,
+                emptySlot: (cell != null && !selected) || carried
+                    ? colors.outline
+                    : null,
               ),
               const SizedBox(height: 5),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      fontFamily: Fonts.body,
-                      fontSize: (slot * 0.215).clamp(9.0, 11.5),
-                      height: 1.1,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected
-                          ? Palette.brass
-                          : (cell != null
-                                ? Palette.muted.withValues(alpha: 0.7)
-                                : Palette.text),
-                    ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  textScaler: TextScaler.noScaling,
+                  style: context.text.labelMedium!.copyWith(
+                    fontSize: SuspectTray._nameSizeFor(slot),
+                    color: selected
+                        ? colors.onSecondary
+                        : cell != null
+                        ? colors.onSurfaceVariant
+                        : colors.onSurface,
                   ),
                 ),
               ),

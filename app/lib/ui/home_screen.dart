@@ -8,7 +8,8 @@ import 'plan_painter.dart';
 import 'sheets.dart';
 import 'theme.dart';
 
-/// The list of cases, with the one to pick up next at the top.
+/// The cover, with the case to pick up next, then every case as a small plan. A plan is blank
+/// until its case is opened: the collection takes colour as the player goes through it.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.store});
 
@@ -25,144 +26,159 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
     return Scaffold(
       body: ListenableBuilder(
         listenable: store,
-        builder: (context, _) {
-          final next = store.nextCase;
-          final solved = store.solvedCount, total = store.puzzles.length;
-          return SafeArea(
-            bottom: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: CustomScrollView(
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 8, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Sans Alibi', style: t.displaySmall),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Une maison, une victime, un seul coupable.',
-                                    style: t.bodyMedium!.copyWith(
-                                      color: Palette.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Comment jouer',
-                              onPressed: () => showRules(context),
-                              icon: const Icon(Icons.help_outline_rounded),
-                            ),
-                            IconButton(
-                              tooltip: 'R\u00e9glages',
-                              onPressed: () => showOptions(
-                                context,
-                                store,
-                                offerFullReset: true,
-                              ),
-                              icon: const Icon(Icons.tune_rounded),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: next == null
-                            ? _AllSolved(total: total)
-                            : _NextCase(
-                                puzzle: next,
-                                progress: store.progressOf(next),
-                                solved: solved,
-                                total: total,
-                                onTap: () => _open(context, next),
-                              ),
-                      ),
-                    ),
-                    for (final level in Level.values) ...[
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 28, 20, 10),
-                        sliver: SliverToBoxAdapter(
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: Palette.level(level),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Text(level.label, style: t.titleLarge),
-                              const Spacer(),
-                              Text(
-                                '${store.puzzles.where((z) => z.level == level && store.progressOf(z).solved).length}'
-                                ' sur ${store.puzzles.where((z) => z.level == level).length}',
-                                style: t.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        sliver: SliverList.list(
-                          children: [
-                            for (final z in store.puzzles.where(
-                              (z) => z.level == level,
-                            ))
-                              _CaseRow(
-                                puzzle: z,
-                                progress: store.progressOf(z),
-                                onTap: () => _open(context, z),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    SliverToBoxAdapter(
-                      child: SizedBox(
-                        height: 28 + MediaQuery.paddingOf(context).bottom,
-                      ),
-                    ),
-                  ],
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, box) {
+            // A tablet on its side. A phone on its side is as wide, but too low for a tall cover.
+            final beside = box.maxWidth >= 840 && box.maxHeight >= 600;
+            final cover = _Cover(
+              store: store,
+              tall: beside,
+              onOpen: (z) => _open(context, z),
+            );
+            final cases = [
+              for (final level in Level.values)
+                _LevelCases(
+                  level: level,
+                  store: store,
+                  onOpen: (z) => _open(context, z),
                 ),
-              ),
-            ),
-          );
-        },
+            ];
+            final bottom = 24 + MediaQuery.paddingOf(context).bottom;
+            if (!beside) {
+              return ListView(
+                padding: EdgeInsets.only(bottom: bottom),
+                children: [cover, ...cases],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(width: 380, child: cover),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.paddingOf(context).top,
+                      bottom: bottom,
+                    ),
+                    children: cases,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// A small drawing of a case's floor plan.
-class PlanThumbnail extends StatelessWidget {
-  const PlanThumbnail(this.puzzle, {super.key, required this.size});
-  final Puzzle puzzle;
-  final double size;
+/// Keeps a line of content readable on a wide screen.
+class _Column extends StatelessWidget {
+  const _Column({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640),
+      child: child,
+    ),
+  );
+}
+
+class _Cover extends StatelessWidget {
+  const _Cover({required this.store, required this.tall, required this.onOpen});
+
+  final Store store;
+
+  /// Whether the cover stands beside the cases instead of above them.
+  final bool tall;
+  final void Function(Puzzle) onOpen;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: PlanPainter(puzzle: puzzle, detailed: false),
+    final t = context.text;
+    final ink = context.colors.onSecondaryContainer;
+    final next = store.nextCase;
+    final solved = store.solvedCount, total = store.puzzles.length;
+    final header = Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Sans Alibi',
+                  style: t.displaySmall!.copyWith(color: ink),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                solved == 0
+                    ? '$total affaires vous attendent'
+                    : '$solved sur $total affaires classées',
+                style: t.bodyMedium!.copyWith(color: ink),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Comment jouer',
+          color: ink,
+          onPressed: () => showRules(context),
+          icon: const Icon(Icons.help_outline),
+        ),
+        IconButton(
+          tooltip: 'Réglages',
+          color: ink,
+          onPressed: () => showOptions(context, store, offerFullReset: true),
+          icon: const Icon(Icons.settings_outlined),
+        ),
+      ],
+    );
+    return ColoredBox(
+      color: context.colors.secondaryContainer,
+      child: SafeArea(
+        bottom: false,
+        right: !tall,
+        child: _Column(
+          child: SingleChildScrollView(
+            primary: false,
+            physics: tall ? null : const NeverScrollableScrollPhysics(),
+            // The icons carry their own margin on the right.
+            padding: const EdgeInsets.fromLTRB(16, 16, 0, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: header,
+                ),
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: next == null
+                      ? Text(
+                          'Toutes les affaires sont classées. Vous pouvez '
+                          'rouvrir n’importe laquelle.',
+                          style: t.titleMedium!.copyWith(color: ink),
+                        )
+                      : _NextCase(
+                          puzzle: next,
+                          progress: store.progressOf(next),
+                          tall: tall,
+                          onOpen: () => onOpen(next),
+                        ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -173,131 +189,130 @@ class _NextCase extends StatelessWidget {
   const _NextCase({
     required this.puzzle,
     required this.progress,
-    required this.solved,
-    required this.total,
-    required this.onTap,
+    required this.tall,
+    required this.onOpen,
   });
 
   final Puzzle puzzle;
   final CaseProgress progress;
-  final int solved;
-  final int total;
-  final VoidCallback onTap;
+  final bool tall;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Material(
-      color: Palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: Palette.outline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+    final t = context.text;
+    final ink = context.colors.onSecondaryContainer;
+    final plan = GestureDetector(
+      onTap: onOpen,
+      excludeFromSemantics: true,
+      child: MiniPlan(puzzle, people: progress.positions),
+    );
+    final placed = progress.positions.length;
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(puzzle.caseTitle, style: t.headlineSmall!.copyWith(color: ink)),
+        const SizedBox(height: 4),
+        Text(
+          placed == 0
+              ? '${puzzle.level.label}, ${puzzle.clues.length} témoignages'
+              : '$placed ${placed == 1 ? 'personne placée' : 'personnes placées'} sur\u00a0${puzzle.n}',
+          style: t.bodyMedium!.copyWith(color: ink),
+        ),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: onOpen,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(progress.started ? 'Reprendre' : 'Ouvrir le dossier'),
+          ),
+        ),
+      ],
+    );
+    if (tall) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [plan, const SizedBox(height: 16), details],
+      );
+    }
+    return Row(
+      children: [
+        SizedBox(width: 136, child: plan),
+        const SizedBox(width: 16),
+        Expanded(child: details),
+      ],
+    );
+  }
+}
+
+/// The ten cases of a level, five to a row.
+class _LevelCases extends StatelessWidget {
+  const _LevelCases({
+    required this.level,
+    required this.store,
+    required this.onOpen,
+  });
+
+  final Level level;
+  final Store store;
+  final void Function(Puzzle) onOpen;
+
+  static const _perRow = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final cases = [
+      for (final z in store.puzzles)
+        if (z.level == level) z,
+    ];
+    final solved = cases.where((z) => store.progressOf(z).solved).length;
+    return _Column(
+      child: Padding(
+        // The tiles carry a margin of 4 on each side.
+        padding: const EdgeInsets.fromLTRB(12, 24, 12, 0),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
                 children: [
-                  PlanThumbnail(puzzle, size: 84),
-                  const SizedBox(width: 16),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          progress.started
-                              ? 'ENQU\u00caTE EN COURS'
-                              : 'PROCHAINE AFFAIRE',
-                          style: t.labelSmall!.copyWith(
-                            color: Palette.brass,
-                            letterSpacing: 1,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(puzzle.caseTitle, style: t.headlineSmall),
-                        const SizedBox(height: 4),
-                        Text(_summary(puzzle), style: t.bodySmall),
-                      ],
-                    ),
+                    child: Text(level.label, style: context.text.titleLarge),
+                  ),
+                  Text(
+                    '$solved sur ${cases.length}',
+                    style: context.text.bodySmall,
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              IgnorePointer(
-                child: FilledButton(
-                  onPressed: () {},
-                  child: Text(
-                    progress.started ? 'Reprendre' : 'Ouvrir le dossier',
-                  ),
-                ),
+            ),
+            const SizedBox(height: 6),
+            for (var from = 0; from < cases.length; from += _perRow)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = from; i < from + _perRow; i++)
+                    Expanded(
+                      child: i < cases.length
+                          ? _CaseTile(
+                              puzzle: cases[i],
+                              progress: store.progressOf(cases[i]),
+                              onTap: () => onOpen(cases[i]),
+                            )
+                          : const SizedBox(),
+                    ),
+                ],
               ),
-              const SizedBox(height: 16),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: solved / total,
-                  minHeight: 6,
-                  backgroundColor: Palette.raised,
-                  color: Palette.brass,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                solved == 0
-                    ? '$total affaires vous attendent'
-                    : '$solved sur $total affaires class\u00e9es',
-                style: t.bodySmall,
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _AllSolved extends StatelessWidget {
-  const _AllSolved({required this.total});
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Palette.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Palette.brass.withValues(alpha: 0.6)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Toutes les affaires sont class\u00e9es',
-            style: t.headlineSmall,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Les $total dossiers sont r\u00e9solus. Vous pouvez rouvrir n\u2019importe lequel ci-dessous.',
-            style: t.bodyMedium!.copyWith(color: Palette.muted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-String _summary(Puzzle z) =>
-    'Affaire ${z.id}  \u00b7  ${z.sizeLabel}  \u00b7  ${z.clues.length} indices';
-
-class _CaseRow extends StatelessWidget {
-  const _CaseRow({
+class _CaseTile extends StatelessWidget {
+  const _CaseTile({
     required this.puzzle,
     required this.progress,
     required this.onTap,
@@ -309,79 +324,65 @@ class _CaseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    final t = context.text;
+    final quiet = t.labelSmall!.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
+    final placed = '${progress.positions.length} sur ${puzzle.n}';
+    final time = formatDuration(progress.seconds);
+    return Semantics(
+      button: true,
+      label:
+          '${puzzle.caseTitle}, ${puzzle.level.label}, ${puzzle.sizeLabel}, '
+          '${progress.solved
+              ? 'classée en $time'
+              : progress.started
+              ? 'en cours, $placed'
+              : 'à ouvrir'}',
+      excludeSemantics: true,
       child: Material(
-        color: Palette.surface,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
+          borderRadius: rounded,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+            child: Column(
               children: [
-                PlanThumbnail(puzzle, size: 52),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        puzzle.caseTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.titleMedium,
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _summary(puzzle),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.bodySmall,
-                      ),
-                    ],
+                MiniPlan(
+                  puzzle,
+                  blank: !progress.started,
+                  people: progress.positions,
+                ),
+                const SizedBox(height: 5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    puzzle.people[puzzle.victim].lastName,
+                    style: t.labelMedium,
                   ),
                 ),
-                const SizedBox(width: 10),
-                if (progress.solved)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: Palette.brass,
-                        size: 22,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatDuration(progress.seconds),
-                        style: t.bodySmall!.copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(height: 1),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: progress.solved
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.check,
+                              size: 13,
+                              color: context.colors.onSurface,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(time, style: quiet),
+                          ],
+                        )
+                      : Text(
+                          progress.started ? placed : puzzle.sizeLabel,
+                          style: quiet,
                         ),
-                      ),
-                    ],
-                  )
-                else if (progress.started)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Palette.brass.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    child: Text(
-                      '${progress.positions.length} sur ${puzzle.n}',
-                      style: t.labelMedium!.copyWith(color: Palette.brass),
-                    ),
-                  )
-                else
-                  const Icon(Icons.chevron_right_rounded, color: Palette.muted),
+                ),
               ],
             ),
           ),

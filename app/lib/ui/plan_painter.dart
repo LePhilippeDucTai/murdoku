@@ -1,10 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../model/puzzle.dart';
+import 'person_token.dart';
 import 'theme.dart';
 
 const _wood = Color(0xFFA9774A);
@@ -196,40 +195,113 @@ void paintFurniture(Canvas canvas, Rect cell, Furniture furniture) {
   }
 }
 
+/// How the plan looks in the current theme. The floor stays light at night, only dimmer: the
+/// furniture and the counters are drawn for a light floor.
+class PlanStyle {
+  const PlanStyle._({
+    required this.paper,
+    required this.dim,
+    required this.blank,
+    required this.coordinates,
+  });
+
+  factory PlanStyle.of(BuildContext context) => context.night
+      ? PlanStyle._(
+          paper: const Color(0xFFD3D6DB),
+          dim: 0.1,
+          blank: const Color(0xFF9DA2AC),
+          coordinates: context.colors.onSurfaceVariant,
+        )
+      : PlanStyle._(
+          paper: Colors.white,
+          dim: 0,
+          blank: const Color(0xFFECEEF1),
+          coordinates: context.colors.onSurfaceVariant,
+        );
+
+  /// What a cell fades towards when it is ruled out.
+  final Color paper;
+
+  /// How much black is mixed into the colours of the rooms.
+  final double dim;
+
+  /// The floor of a case nobody has opened yet.
+  final Color blank;
+  final Color coordinates;
+
+  Color room(int index) => Color.lerp(
+    Palette.rooms[index % Palette.rooms.length],
+    Colors.black,
+    dim,
+  )!;
+}
+
 /// Paints the floor plan of a case: rooms, walls, furniture, the player's crosses and the
-/// overlays that guide the eye. People are drawn above it as widgets.
+/// overlays that guide the eye. While a case is played, people are drawn above it as widgets.
 class PlanPainter extends CustomPainter {
   PlanPainter({
     required this.puzzle,
+    required this.style,
     this.gutter = 0,
+    this.names = const [],
     this.marks = const {},
     this.shaded = const {},
     this.highlighted,
+    this.spotlight = false,
+    this.clashes = const [],
     this.dropCell,
     this.dropAllowed = true,
-    this.ringHighlighted = true,
     this.detailed = true,
+    this.blank = false,
+    this.people = const {},
   });
 
   final Puzzle puzzle;
+  final PlanStyle style;
 
   /// Width of the strip that carries the column letters and row numbers. Zero hides them.
   final double gutter;
+  final List<RoomName> names;
   final Set<int> marks;
+
+  /// Cells ruled out because their row or column is taken: their floor fades, so that the
+  /// cells still open are the ones in full colour.
   final Set<int> shaded;
 
-  /// When set, every other cell is veiled.
+  /// When set, every other cell fades.
   final Set<int>? highlighted;
+
+  /// Whether the highlighted cells also turn yellow, like the statement they come from.
+  final bool spotlight;
+
+  /// Pairs of cells whose occupants share a row or a column.
+  final List<(int, int)> clashes;
 
   /// Cell under the person being dragged.
   final int? dropCell;
   final bool dropAllowed;
 
-  /// Whether the highlighted cells are also outlined, on top of the others being veiled.
-  final bool ringHighlighted;
-
-  /// False for the small preview of a case: rooms and walls only.
+  /// False for the small picture of a case: rooms, walls and people only.
   final bool detailed;
+
+  /// Draws the rooms without their colours.
+  final bool blank;
+
+  /// People to draw on the plan itself, by index, for the small picture of a case.
+  final Map<int, int> people;
+
+  Color _floor(int cell) {
+    if (blank) return style.blank;
+    final room = style.room(puzzle.roomOf[cell]);
+    final lit = highlighted;
+    if (lit != null) {
+      if (!lit.contains(cell)) return Color.lerp(room, style.paper, 0.72)!;
+      return spotlight
+          ? Color.lerp(Palette.spot, Colors.black, style.dim)!
+          : room;
+    }
+    return shaded.contains(cell) ? Color.lerp(room, style.paper, 0.68)! : room;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -237,27 +309,51 @@ class PlanPainter extends CustomPainter {
     final s = (size.shortestSide - gutter) / n;
     final origin = Offset(gutter, gutter);
     final board = origin & Size(s * n, s * n);
-    final corner = Radius.circular(detailed ? math.min(10, s * 0.2) : s * 0.35);
     Rect cellRect(int cell) => Rect.fromLTWH(
       origin.dx + puzzle.colOf(cell) * s,
       origin.dy + puzzle.rowOf(cell) * s,
       s,
       s,
     );
+    final lit = highlighted;
 
     canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(board, corner));
-    canvas.drawRect(board, Paint()..color = Palette.paper);
+    canvas.clipRect(board);
     for (var c = 0; c < puzzle.cellCount; c++) {
-      canvas.drawRect(
-        cellRect(c).inflate(0.5),
-        Paint()..color = Palette.room(puzzle.roomOf[c]),
-      );
+      // Slightly larger than the cell, so that no gap shows between two cells of a room.
+      canvas.drawRect(cellRect(c).inflate(0.5), Paint()..color = _floor(c));
     }
+
+    // Thin lines between the cells of a same room.
+    final thin = Paint()
+      ..color = Palette.ink.withValues(alpha: detailed ? 0.2 : 0.12)
+      ..strokeWidth = 1;
+    // Walls between two rooms.
+    final wall = Paint()
+      ..color = Palette.ink
+      ..strokeWidth = detailed
+          ? math.max(2.5, s * 0.07)
+          : math.max(1.5, s * 0.12)
+      ..strokeCap = StrokeCap.square;
+    void lines({required bool walls}) {
+      for (var c = 0; c < puzzle.cellCount; c++) {
+        final r = cellRect(c);
+        if (puzzle.colOf(c) < n - 1 &&
+            (puzzle.roomOf[c] != puzzle.roomOf[c + 1]) == walls) {
+          canvas.drawLine(r.topRight, r.bottomRight, walls ? wall : thin);
+        }
+        if (puzzle.rowOf(c) < n - 1 &&
+            (puzzle.roomOf[c] != puzzle.roomOf[c + n]) == walls) {
+          canvas.drawLine(r.bottomLeft, r.bottomRight, walls ? wall : thin);
+        }
+      }
+    }
+
+    lines(walls: false);
 
     if (detailed) {
       final hatch = Paint()
-        ..color = Palette.wall.withValues(alpha: 0.13)
+        ..color = Palette.ink.withValues(alpha: 0.16)
         ..strokeWidth = 1;
       for (var c = 0; c < puzzle.cellCount; c++) {
         final f = puzzle.furniture[c];
@@ -266,10 +362,6 @@ class PlanPainter extends CustomPainter {
         if (f.blocking) {
           canvas.save();
           canvas.clipRect(r);
-          canvas.drawRect(
-            r,
-            Paint()..color = Palette.wall.withValues(alpha: 0.1),
-          );
           for (var d = -s; d < s; d += s / 5) {
             canvas.drawLine(
               Offset(r.left + d, r.bottom),
@@ -279,122 +371,94 @@ class PlanPainter extends CustomPainter {
           }
           canvas.restore();
         }
-        paintFurniture(canvas, r.deflate(s * 0.06), f);
+        paintFurniture(canvas, r.deflate(s * 0.08), f);
+        if (lit != null && !lit.contains(c)) {
+          canvas.drawRect(
+            r,
+            Paint()..color = style.paper.withValues(alpha: 0.45),
+          );
+        }
       }
     }
-
-    // Thin lines between the cells of a same room.
-    final thin = Paint()
-      ..color = Palette.wall.withValues(alpha: detailed ? 0.16 : 0.1)
-      ..strokeWidth = 1;
-    for (var c = 0; c < puzzle.cellCount; c++) {
-      final r = cellRect(c);
-      if (puzzle.colOf(c) < n - 1 && puzzle.roomOf[c] == puzzle.roomOf[c + 1]) {
-        canvas.drawLine(r.topRight, r.bottomRight, thin);
-      }
-      if (puzzle.rowOf(c) < n - 1 && puzzle.roomOf[c] == puzzle.roomOf[c + n]) {
-        canvas.drawLine(r.bottomLeft, r.bottomRight, thin);
-      }
-    }
-
-    if (shaded.isNotEmpty) {
-      final veil = Paint()..color = Palette.ink.withValues(alpha: 0.17);
-      for (final c in shaded) {
-        canvas.drawRect(cellRect(c), veil);
-      }
-    }
-    final lit = highlighted;
-    if (lit != null) {
-      final veil = Paint()..color = Palette.ink.withValues(alpha: 0.58);
-      for (var c = 0; c < puzzle.cellCount; c++) {
-        if (!lit.contains(c)) canvas.drawRect(cellRect(c), veil);
-      }
-    }
+    lines(walls: true);
 
     if (marks.isNotEmpty) {
       final cross = Paint()
-        ..color = const Color(0xFF9A2F2A).withValues(alpha: 0.85)
-        ..strokeWidth = math.max(2, s * 0.07)
+        ..color = Palette.ink.withValues(alpha: 0.75)
+        ..strokeWidth = math.max(1.8, s * 0.045)
         ..strokeCap = StrokeCap.round;
       for (final c in marks) {
-        final r = cellRect(c).deflate(s * 0.33);
+        final r = cellRect(c).deflate(s * 0.35);
         canvas.drawLine(r.topLeft, r.bottomRight, cross);
         canvas.drawLine(r.topRight, r.bottomLeft, cross);
       }
     }
+
+    for (final (a, b) in clashes) {
+      canvas.drawLine(
+        cellRect(a).center,
+        cellRect(b).center,
+        Paint()
+          ..color = Palette.error
+          ..strokeWidth = math.max(3, s * 0.09),
+      );
+    }
     canvas.restore();
 
-    // Walls: between two rooms, and around the house.
-    final wall = Paint()
-      ..color = Palette.wall
-      ..strokeWidth = detailed
-          ? math.max(2.5, s * 0.075)
-          : math.max(1.2, s * 0.14)
-      ..strokeCap = StrokeCap.round;
-    for (var c = 0; c < puzzle.cellCount; c++) {
-      final r = cellRect(c);
-      if (puzzle.colOf(c) < n - 1 && puzzle.roomOf[c] != puzzle.roomOf[c + 1]) {
-        canvas.drawLine(r.topRight, r.bottomRight, wall);
-      }
-      if (puzzle.rowOf(c) < n - 1 && puzzle.roomOf[c] != puzzle.roomOf[c + n]) {
-        canvas.drawLine(r.bottomLeft, r.bottomRight, wall);
-      }
-    }
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        board.deflate(wall.strokeWidth / 2 - 0.5),
-        corner,
-      ),
+    canvas.drawRect(
+      board.deflate(wall.strokeWidth / 2),
       wall..style = PaintingStyle.stroke,
     );
+
+    for (final MapEntry(key: person, value: cell) in people.entries) {
+      final roomy = s >= 16;
+      paintPerson(
+        canvas,
+        cellRect(cell).center,
+        s * (roomy ? 0.74 : 0.8),
+        puzzle.people[person],
+        letter: roomy,
+      );
+    }
     if (!detailed) return;
 
-    if (lit != null && ringHighlighted) {
-      final ring = Paint()
-        ..color = Palette.brass
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(2, s * 0.06);
-      for (final c in lit) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            cellRect(c).deflate(s * 0.09),
-            Radius.circular(s * 0.14),
-          ),
-          ring,
-        );
-      }
+    for (final name in names) {
+      final text = TextPainter(
+        text: TextSpan(text: name.text, style: _nameStyle(name.size)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      text.paint(
+        canvas,
+        cellRect(name.start).topLeft +
+            Offset(name.inset, math.max(3.5, s * 0.095)),
+      );
+      text.dispose();
     }
-
-    _paintRoomNames(canvas, s, cellRect);
     if (gutter > 0) _paintCoordinates(canvas, s, origin);
 
     final drop = dropCell;
     if (drop != null) {
-      final color = dropAllowed ? Palette.brass : Palette.bad;
-      final r = RRect.fromRectAndRadius(
-        cellRect(drop).deflate(s * 0.05),
-        Radius.circular(s * 0.16),
-      );
-      canvas.drawRRect(r, Paint()..color = color.withValues(alpha: 0.28));
-      canvas.drawRRect(
+      final r = cellRect(drop).deflate(s * 0.05);
+      final color = dropAllowed ? Palette.spot : Palette.error;
+      canvas.drawRect(r, Paint()..color = color.withValues(alpha: 0.6));
+      canvas.drawRect(
         r,
         Paint()
-          ..color = color
+          ..color = dropAllowed ? Palette.ink : Palette.error
           ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(2.5, s * 0.07),
+          ..strokeWidth = math.max(2, s * 0.05),
       );
     }
   }
 
-  void _paintRoomNames(Canvas canvas, double s, Rect Function(int) cellRect) =>
-      paintRoomNames(canvas, puzzle, s, cellRect);
-
   void _paintCoordinates(Canvas canvas, double s, Offset origin) {
-    final style = TextStyle(
-      fontFamily: Fonts.body,
-      fontSize: math.min(12, gutter * 0.62),
+    final textStyle = TextStyle(
+      fontFamily: fontFamily,
+      fontSize: 12,
+      height: 1,
       fontWeight: FontWeight.w600,
-      color: Palette.muted,
+      color: style.coordinates,
     );
     for (var i = 0; i < puzzle.n; i++) {
       for (final (label, center) in [
@@ -402,10 +466,10 @@ class PlanPainter extends CustomPainter {
           String.fromCharCode(0x41 + i),
           Offset(origin.dx + (i + 0.5) * s, gutter / 2),
         ),
-        ('${i + 1}', Offset(gutter / 2 - 1, origin.dy + (i + 0.5) * s)),
+        ('${i + 1}', Offset(gutter / 2, origin.dy + (i + 0.5) * s)),
       ]) {
         final text = TextPainter(
-          text: TextSpan(text: label, style: style),
+          text: TextSpan(text: label, style: textStyle),
           textDirection: TextDirection.ltr,
         )..layout();
         text.paint(canvas, center - Offset(text.width / 2, text.height / 2));
@@ -418,6 +482,132 @@ class PlanPainter extends CustomPainter {
   bool shouldRepaint(PlanPainter old) => true;
 }
 
+TextStyle _nameStyle(double size) => TextStyle(
+  fontFamily: fontFamily,
+  fontSize: size,
+  height: 1.1,
+  fontWeight: FontWeight.w600,
+  color: Palette.ink,
+);
+
+/// The size of a person on the plan, and how much lower they stand in a cell that carries the
+/// name of a room, both as a share of the cell.
+const tokenShare = 0.66, tokenDrop = 0.15;
+
+/// Where and how the name of a room is written on the plan.
+class RoomName {
+  const RoomName(this.text, this.size, this.start, this.inset, this.cells);
+  final String text;
+  final double size;
+
+  /// The cell whose top left corner the name starts from.
+  final int start;
+  final double inset;
+
+  /// Every cell the name runs over.
+  final Set<int> cells;
+}
+
+/// Shorter spellings, for the rooms too narrow for the full name.
+const _shortNames = {
+  'Bibliothèque': 'Biblio.',
+  'Salle à manger': 'S. à manger',
+  'Salle de bain': 'S. de bain',
+};
+
+/// Places each room's name along a stretch of the room that has no furniture: the first one
+/// wide enough for the full name, or else for its short form. When neither fits, the short form
+/// is set smaller along the widest stretch.
+List<RoomName> layoutRoomNames(Puzzle puzzle, double s) {
+  final n = puzzle.n;
+  final size = (s * 0.19).clamp(8.5, 13.0);
+  double widthOf(String text) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: _nameStyle(size)),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  RoomName place(int room) {
+    // The free stretches of the room: first cell and number of cells.
+    final runs = <(int, int)>[];
+    bool free(int c) => puzzle.roomOf[c] == room && puzzle.furniture[c] == null;
+    for (var c = 0; c < puzzle.cellCount; c++) {
+      if (!free(c) || (puzzle.colOf(c) > 0 && free(c - 1))) continue;
+      var run = 1;
+      while (puzzle.colOf(c) + run < n && free(c + run)) {
+        run++;
+      }
+      runs.add((c, run));
+    }
+    // A room entirely furnished still gets its name, in its first cell.
+    if (runs.isEmpty) runs.add((puzzle.roomOf.indexOf(room), 1));
+
+    final full = puzzle.rooms[room];
+    final short = _shortNames[full] ?? full;
+    final inset = math.max(5.0, s * 0.12);
+    RoomName at(int start, String text, double width, double size) =>
+        RoomName(text, size, start, inset, {
+          for (var i = 0; i < ((inset + width) / s).ceil(); i++)
+            if (puzzle.colOf(start) + i < n) start + i,
+        });
+    for (final text in {full, short}) {
+      final width = widthOf(text);
+      for (final (start, run) in runs) {
+        if (run * s >= width + inset * 1.5) return at(start, text, width, size);
+      }
+    }
+    final (start, run) = runs.reduce((a, b) => b.$2 > a.$2 ? b : a);
+    final room4 = run * s - inset * 1.25;
+    return at(start, short, room4, size * room4 / widthOf(short));
+  }
+
+  return [for (var room = 0; room < puzzle.rooms.length; room++) place(room)];
+}
+
+/// A small picture of a plan, with whoever stands on it.
+class MiniPlan extends StatelessWidget {
+  const MiniPlan(
+    this.puzzle, {
+    super.key,
+    this.people = const {},
+    this.blank = false,
+    this.shaded = const {},
+    this.highlighted,
+    this.spotlight = false,
+  });
+
+  final Puzzle puzzle;
+  final Map<int, int> people;
+  final bool blank;
+  final Set<int> shaded;
+  final Set<int>? highlighted;
+  final bool spotlight;
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 1,
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: PlanPainter(
+          puzzle: puzzle,
+          style: PlanStyle.of(context),
+          detailed: false,
+          blank: blank,
+          people: people,
+          shaded: shaded,
+          highlighted: highlighted,
+          spotlight: spotlight,
+        ),
+      ),
+    ),
+  );
+}
+
 /// A piece of furniture drawn on its own, for the legend.
 class FurnitureIcon extends StatelessWidget {
   const FurnitureIcon(this.furniture, {super.key, this.size = 40});
@@ -426,165 +616,25 @@ class FurnitureIcon extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Palette.rooms[0],
-          borderRadius: BorderRadius.circular(size * 0.2),
-        ),
-        child: CustomPaint(painter: _FurniturePainter(furniture)),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _FurniturePainter(furniture, PlanStyle.of(context).room(0)),
+  );
 }
 
 class _FurniturePainter extends CustomPainter {
-  const _FurniturePainter(this.furniture);
+  const _FurniturePainter(this.furniture, this.floor);
   final Furniture furniture;
-
-  @override
-  void paint(Canvas canvas, Size size) => paintFurniture(
-    canvas,
-    (Offset.zero & size).deflate(size.width * 0.06),
-    furniture,
-  );
-
-  @override
-  bool shouldRepaint(_FurniturePainter old) => old.furniture != furniture;
-}
-
-/// Writes each room's name along a stretch of the room that has no furniture: the first one
-/// wide enough for the whole name, or failing that the widest one.
-///
-/// With [under], only the names that start on one of these cells are written, each on a tag of
-/// the room's colour: this is how a name stays readable above the person standing on it.
-/// [lit] is the set of cells the plan is currently showing at full brightness, if it dims any.
-void paintRoomNames(
-  Canvas canvas,
-  Puzzle puzzle,
-  double s,
-  Rect Function(int) cellRect, {
-  Set<int>? under,
-  Set<int>? lit,
-}) {
-  final n = puzzle.n;
-  final style = TextStyle(
-    fontFamily: Fonts.body,
-    fontSize: (s * 0.2).clamp(7.0, 10.5),
-    fontWeight: FontWeight.w700,
-    letterSpacing: 0.3,
-    color: Palette.paperInk.withValues(alpha: 0.78),
-  );
-  for (var room = 0; room < puzzle.rooms.length; room++) {
-    final text = TextPainter(
-      text: TextSpan(text: puzzle.rooms[room].toUpperCase(), style: style),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      ellipsis: '\u2026',
-    )..layout();
-    final needed = text.width + s * 0.16;
-    int? start;
-    var length = 0;
-    var fits = false;
-    for (var c = 0; c < puzzle.cellCount && !fits; c++) {
-      if (puzzle.roomOf[c] != room || puzzle.furniture[c] != null) continue;
-      if (puzzle.colOf(c) > 0 &&
-          puzzle.roomOf[c - 1] == room &&
-          puzzle.furniture[c - 1] == null) {
-        continue;
-      }
-      var run = 1;
-      while (puzzle.colOf(c) + run < n &&
-          puzzle.roomOf[c + run] == room &&
-          puzzle.furniture[c + run] == null) {
-        run++;
-      }
-      fits = run * s >= needed;
-      if (fits || run > length) {
-        start = c;
-        length = run;
-      }
-    }
-    // A room entirely furnished still gets its name, in its first cell.
-    start ??= puzzle.roomOf.indexOf(room);
-    if (!fits) {
-      // Too long for the room: smaller type first, and an ellipsis only as a last resort.
-      final room4 = math.max(length, 1) * s - s * 0.14;
-      final size = style.fontSize! * room4 / (needed - s * 0.16);
-      text.text = TextSpan(
-        text: puzzle.rooms[room].toUpperCase(),
-        style: style.copyWith(
-          fontSize: math.max(size - 0.1, 6.0),
-          letterSpacing: 0.1,
-        ),
-      );
-      text.layout(maxWidth: room4);
-    }
-    // A name that had to shrink starts closer to the wall, to keep clear of the far one.
-    final inset = fits ? s * 0.1 : s * 0.06;
-    final at = cellRect(start).topLeft + Offset(inset, s * 0.07);
-    final covered = ((inset + text.width) / s).ceil().clamp(1, n);
-    final hidden =
-        under != null &&
-        [for (var i = 0; i < covered; i++) start + i].any(under.contains);
-    if (under == null || hidden) {
-      if (hidden) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            (at & text.size).inflate(s * 0.045),
-            Radius.circular(s * 0.07),
-          ),
-          Paint()
-            ..color = lit == null || lit.contains(start)
-                ? Palette.room(room).withValues(alpha: 0.94)
-                // In a room the plan has dimmed, the tag is dimmed like the floor.
-                : Color.alphaBlend(
-                    Palette.ink.withValues(alpha: 0.5),
-                    Palette.room(room),
-                  ),
-        );
-      }
-      text.paint(canvas, at);
-    }
-    text.dispose();
-  }
-}
-
-/// The room names hidden by a person, written again above them.
-class RoomTagsPainter extends CustomPainter {
-  RoomTagsPainter({
-    required this.puzzle,
-    required this.gutter,
-    required this.occupied,
-    this.lit,
-  });
-
-  final Puzzle puzzle;
-  final double gutter;
-  final Set<int> occupied;
-  final Set<int>? lit;
+  final Color floor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = (size.width - gutter) / puzzle.n;
-    paintRoomNames(
-      canvas,
-      puzzle,
-      s,
-      (c) =>
-          Offset(gutter + puzzle.colOf(c) * s, gutter + puzzle.rowOf(c) * s) &
-          Size.square(s),
-      under: occupied,
-      lit: lit,
-    );
+    final cell = Offset.zero & size;
+    canvas.drawRect(cell, Paint()..color = floor);
+    paintFurniture(canvas, cell.deflate(size.width * 0.06), furniture);
   }
 
   @override
-  bool shouldRepaint(RoomTagsPainter old) =>
-      old.puzzle != puzzle ||
-      old.gutter != gutter ||
-      !setEquals(old.occupied, occupied) ||
-      !setEquals(old.lit, lit);
+  bool shouldRepaint(_FurniturePainter old) =>
+      old.furniture != furniture || old.floor != floor;
 }

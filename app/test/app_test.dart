@@ -109,7 +109,10 @@ void main() {
 
     await tester.tap(find.text(z.people[z.murderer].firstName).last);
     await tester.pumpAndSettle();
-    expect(find.text('AFFAIRE CLASS\u00c9E'), findsOneWidget);
+    expect(
+      find.text('C\u2019\u00e9tait ${z.people[z.murderer].firstName}'),
+      findsOneWidget,
+    );
     expect(store.progressOf(z).solved, isTrue);
 
     await tester.tap(find.text('Affaire suivante'));
@@ -221,10 +224,59 @@ void main() {
     await tester.pumpAndSettle();
     final first = find.textContaining(z.clues.first.text, findRichText: true);
     expect(first, findsOneWidget);
-    await tester.tap(find.byTooltip('Barrer cet indice').first);
+    await tester.tap(find.byTooltip('Barrer ce t\u00e9moignage').first);
     await tester.pumpAndSettle();
     expect(store.progressOf(z).struck, {0});
-    expect(find.text('1 sur ${z.clues.length} barr\u00e9s'), findsOneWidget);
+    expect(find.text('1 barr\u00e9'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('on a phone the statements can be pulled up over the plan', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.text('Ouvrir le dossier'));
+    await tester.pumpAndSettle();
+    final title = find.text('${z.clues.length} t\u00e9moignages');
+    final plan = tester.getRect(find.byType(BoardView));
+    expect(tester.getTopLeft(title).dy, greaterThan(plan.bottom));
+
+    await tester.tap(find.byTooltip('Agrandir la liste'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(title).dy, lessThan(plan.top + 48));
+    expect(
+      tester.getRect(find.byType(BoardView)),
+      plan,
+      reason: 'the plan stays in place behind the list',
+    );
+
+    // The system's back gesture lowers the list before it leaves the case.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(title).dy, greaterThan(plan.bottom));
+
+    // Pulling the header does the same as the button, and the cross tool frees the plan.
+    await tester.fling(title, const Offset(0, -200), 1200);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(title).dy, lessThan(plan.top + 48));
+    await tester.tap(find.text('Croix'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(title).dy, greaterThan(plan.bottom));
+    await finish(tester);
+  });
+
+  testWidgets('the settings fit a small phone on its side', (tester) async {
+    await start(tester);
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('R\u00e9glages'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.text('Effacer toute la progression'),
+      80,
+      scrollable: find.byType(Scrollable).last,
+    );
     await finish(tester);
   });
 }

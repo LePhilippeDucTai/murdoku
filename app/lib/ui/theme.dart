@@ -1,180 +1,199 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../model/puzzle.dart';
 
-/// Colours of the app: a dark study around a floor plan drawn on warm paper.
+/// The colours that carry meaning. Everything around the plan is black on white (or the reverse
+/// at night), so that colour is only ever found on rooms, on people, and in three signals:
+/// yellow is what the player is looking at, black is what they can do, red is what is wrong.
 abstract final class Palette {
-  static const ink = Color(0xFF15121B);
-  static const surface = Color(0xFF201C29);
-  static const raised = Color(0xFF2B2637);
-  static const outline = Color(0xFF3F3850);
-  static const text = Color(0xFFF4EDDF);
-  static const muted = Color(0xFFA9A1B8);
-  static const brass = Color(0xFFE3B55A);
-  static const onBrass = Color(0xFF2A1F06);
-  static const bad = Color(0xFFEA6A57);
-  static const good = Color(0xFF63C990);
-  static const stamp = Color(0xFFD9483B);
+  static const ink = Color(0xFF15171B);
 
-  static const paper = Color(0xFFF5ECD9);
-  static const wall = Color(0xFF2A2230);
-  static const paperInk = Color(0xFF3A2F2A);
+  /// The yellow of crime paperbacks: the cover, and the highlighter on a statement.
+  static const spot = Color(0xFFFFD21F);
+
+  /// Errors drawn on the plan, whose floor is light in both themes.
+  static const error = Color(0xFFC8102E);
 
   static const rooms = [
-    Color(0xFFEBDAB6),
-    Color(0xFFCDDFBE),
-    Color(0xFFBFD7E8),
-    Color(0xFFE8C8CF),
-    Color(0xFFD9CDEA),
-    Color(0xFFF2E3AB),
-    Color(0xFFC4E4DC),
-    Color(0xFFECD1B6),
+    Color(0xFFF0D7A4),
+    Color(0xFFB2DDA8),
+    Color(0xFFA5D0F0),
+    Color(0xFFF6B7C5),
+    Color(0xFFCBB9EE),
+    Color(0xFFF9BF97),
+    Color(0xFF9ADBD0),
+    Color(0xFFC6CEDA),
   ];
 
-  /// One colour per suspect of the recurring cast, in alphabetical order.
+  /// One colour per suspect of the recurring cast, in alphabetical order. White lettering
+  /// reads on all of them (5:1 or more), and none can be taken for the red of an error.
   static const cast = [
-    Color(0xFFC2402F),
-    Color(0xFF2A74A8),
-    Color(0xFF238A52),
-    Color(0xFFB8780F),
-    Color(0xFF8142A0),
-    Color(0xFF14806B),
-    Color(0xFFA5480B),
-    Color(0xFF35485E),
+    Color(0xFFBE2F74),
+    Color(0xFF1F5FB8),
+    Color(0xFF2C7A35),
+    Color(0xFF946000),
+    Color(0xFF7A3FA8),
+    Color(0xFF00767F),
+    Color(0xFFB84A12),
+    Color(0xFF46546A),
   ];
-  static const victim = Color(0xFF4B4756);
 
-  static Color room(int index) => rooms[index % rooms.length];
   static Color person(Person p) =>
-      p.isVictim ? victim : cast[p.castIndex % cast.length];
-  static Color level(Level l) => switch (l) {
-    Level.easy => const Color(0xFF7FD6A0),
-    Level.medium => const Color(0xFFEBC76D),
-    Level.hard => const Color(0xFFF08270),
-  };
+      p.isVictim ? Colors.white : cast[p.castIndex % cast.length];
 }
 
-abstract final class Fonts {
-  static const body = 'Inter';
-  static const display = 'Playfair Display';
+/// The one typeface of the app. Hierarchy comes from size and weight alone.
+const fontFamily = 'Libre Franklin';
+
+/// The one corner radius of buttons, rows and highlights. The plan has square corners.
+const corner = Radius.circular(8);
+const rounded = BorderRadius.all(corner);
+
+extension ThemeShortcuts on BuildContext {
+  ColorScheme get colors => Theme.of(this).colorScheme;
+  TextTheme get text => Theme.of(this).textTheme;
+  bool get night => Theme.of(this).brightness == Brightness.dark;
 }
 
-ThemeData buildTheme() {
-  const scheme = ColorScheme.dark(
-    primary: Palette.brass,
-    onPrimary: Palette.onBrass,
-    secondary: Palette.brass,
-    onSecondary: Palette.onBrass,
-    surface: Palette.ink,
-    onSurface: Palette.text,
-    surfaceContainerLow: Palette.surface,
-    surfaceContainer: Palette.surface,
-    surfaceContainerHigh: Palette.raised,
-    surfaceContainerHighest: Palette.raised,
-    outline: Palette.outline,
-    outlineVariant: Palette.outline,
-    error: Palette.bad,
+/// Transparent system bars, with icons that read on the screen behind them.
+SystemUiOverlayStyle systemBars(BuildContext context) {
+  final icons = context.night ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: context.night ? Brightness.dark : Brightness.light,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
   );
-  const body = TextStyle(
-    fontFamily: Fonts.body,
-    color: Palette.text,
-    height: 1.35,
+}
+
+const _day = ColorScheme.light(
+  primary: Palette.ink,
+  onPrimary: Colors.white,
+  secondary: Palette.spot,
+  onSecondary: Palette.ink,
+  // The cover: the band that carries the title and the current case.
+  secondaryContainer: Palette.spot,
+  onSecondaryContainer: Palette.ink,
+  surface: Colors.white,
+  onSurface: Palette.ink,
+  onSurfaceVariant: Color(0xFF5A5F69),
+  surfaceContainer: Color(0xFFF1F2F4),
+  outline: Color(0xFF868B95),
+  outlineVariant: Color(0xFFDFE1E5),
+  error: Palette.error,
+);
+
+const _night = ColorScheme.dark(
+  primary: Color(0xFFF3F4F6),
+  onPrimary: Palette.ink,
+  secondary: Palette.spot,
+  onSecondary: Palette.ink,
+  // A full yellow band would dazzle in the dark.
+  secondaryContainer: Color(0xFF24272D),
+  onSecondaryContainer: Color(0xFFF3F4F6),
+  surface: Palette.ink,
+  onSurface: Color(0xFFF3F4F6),
+  onSurfaceVariant: Color(0xFFA8ADB7),
+  surfaceContainer: Color(0xFF24272D),
+  outline: Color(0xFF7A808B),
+  outlineVariant: Color(0xFF34383F),
+  error: Color(0xFFFF8379),
+);
+
+ThemeData buildTheme(Brightness brightness) {
+  final scheme = brightness == Brightness.dark ? _night : _day;
+  TextStyle type(double size, FontWeight weight, double height) => TextStyle(
+    fontFamily: fontFamily,
+    fontSize: size,
+    fontWeight: weight,
+    height: height,
+    // Stated everywhere: Material's own defaults would space the letters out.
+    letterSpacing: 0,
+    color: scheme.onSurface,
   );
+  final button = type(16, FontWeight.w700, 1.2);
+  const shape = RoundedRectangleBorder(borderRadius: rounded);
   return ThemeData(
     colorScheme: scheme,
-    scaffoldBackgroundColor: Palette.ink,
-    fontFamily: Fonts.body,
-    splashFactory: InkSparkle.splashFactory,
+    scaffoldBackgroundColor: scheme.surface,
+    fontFamily: fontFamily,
     textTheme: TextTheme(
-      displaySmall: body.copyWith(
-        fontFamily: Fonts.display,
-        fontSize: 40,
-        fontWeight: FontWeight.w800,
-        height: 1.05,
-      ),
-      headlineSmall: body.copyWith(
-        fontFamily: Fonts.display,
-        fontSize: 24,
-        fontWeight: FontWeight.w700,
-        height: 1.15,
-      ),
-      titleLarge: body.copyWith(
-        fontFamily: Fonts.display,
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
-        height: 1.2,
-      ),
-      titleMedium: body.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-      titleSmall: body.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
-      bodyLarge: body.copyWith(fontSize: 16),
-      bodyMedium: body.copyWith(fontSize: 14.5),
-      bodySmall: body.copyWith(fontSize: 12.5, color: Palette.muted),
-      labelLarge: body.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600),
-      labelMedium: body.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
-      labelSmall: body.copyWith(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.4,
-      ),
+      displaySmall: type(
+        34,
+        FontWeight.w800,
+        1.05,
+      ).copyWith(letterSpacing: -0.7),
+      headlineSmall: type(
+        24,
+        FontWeight.w800,
+        1.15,
+      ).copyWith(letterSpacing: -0.3),
+      titleLarge: type(18, FontWeight.w700, 1.2),
+      titleMedium: type(16, FontWeight.w600, 1.3),
+      titleSmall: type(14, FontWeight.w600, 1.25),
+      bodyLarge: type(16, FontWeight.w400, 1.4),
+      bodyMedium: type(15, FontWeight.w400, 1.35),
+      bodySmall: type(
+        13,
+        FontWeight.w400,
+        1.35,
+      ).copyWith(color: scheme.onSurfaceVariant),
+      labelLarge: button,
+      labelMedium: type(12, FontWeight.w600, 1.2),
+      labelSmall: type(12, FontWeight.w400, 1.2),
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Palette.ink,
-      foregroundColor: Palette.text,
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.surface,
+      foregroundColor: scheme.onSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      centerTitle: true,
+      centerTitle: false,
+      titleSpacing: 0,
+      toolbarHeight: 52,
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Palette.surface,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: Palette.outline,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      dragHandleColor: scheme.outline,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: corner),
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Palette.surface,
+      backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      shape: shape,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(64, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(
-          fontFamily: Fonts.body,
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-        ),
+        minimumSize: const Size(64, 48),
+        shape: shape,
+        textStyle: button,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(64, 48),
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outline),
+        shape: shape,
+        textStyle: button,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: const Size(64, 48),
-        foregroundColor: Palette.text,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(
-          fontFamily: Fonts.body,
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-        ),
+        foregroundColor: scheme.onSurface,
+        shape: shape,
+        textStyle: button,
       ),
     ),
-    switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) =>
-            s.contains(WidgetState.selected) ? Palette.onBrass : Palette.muted,
-      ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) =>
-            s.contains(WidgetState.selected) ? Palette.brass : Palette.raised,
-      ),
-      trackOutlineColor: const WidgetStatePropertyAll(Palette.outline),
-    ),
-    dividerTheme: const DividerThemeData(
-      color: Palette.outline,
+    dividerTheme: DividerThemeData(
+      color: scheme.outlineVariant,
       thickness: 1,
       space: 1,
     ),

@@ -12,7 +12,8 @@ murderer is the only person who shares the victim's room.
 - Tap a person, then a cell, or drag the person onto the plan. Drag them off the plan to take
   them back.
 - Long-press a cell to cross it out. The "Croix" tool crosses out several cells in one stroke.
-- Tap a statement to see the cells it allows on the plan; strike it out once it is used.
+- Tap a statement to see the cells it allows on the plan; strike it out once it is used. On a
+  phone, pull the header of the list up to read it over the plan.
 - "Vérifier" counts the people that are misplaced, "Indice" places one person.
 
 Progress, crossed-out cells and the clock are saved on the device after every move.
@@ -113,7 +114,8 @@ ignored by git) with `storeFile=release.jks`, `storePassword`, `keyAlias=sans-al
 - `lib/model/`: a case (`puzzle.dart`), the rules (`rules.dart`), a player's progress.
 - `lib/game/game_controller.dart`: every move of a game in progress, without any widget.
 - `lib/data/store.dart`: the cases and what the device remembers (shared preferences).
-- `lib/ui/`: the screens. The plan and its furniture are drawn in `plan_painter.dart`.
+- `lib/ui/`: the screens. The plan and its furniture are drawn in `plan_painter.dart`; the
+  colours, the single typeface and what each colour means are in `theme.dart`.
 - `assets/puzzles.json`: the thirty cases, written by the generator at the root of the repository:
   `node gen.mjs --app app/assets/puzzles.json`, then `python3 verify.py app/assets/puzzles.json`.
 - `assets/icon/`: the icon and launch images, rendered by `tool/make_icons.js`. After changing
@@ -124,5 +126,5 @@ ignored by git) with `storeFile=release.jks`, `storePassword`, `keyAlias=sans-al
   README from them (`docs/vitrine.png`, `docs/captures/`). Run it whenever the look of the app
   changes. It needs Node with Playwright.
 
-The fonts, Inter and Playfair Display, are bundled under the SIL Open Font License
+The font, Libre Franklin, is bundled under the SIL Open Font License
 (`assets/fonts/OFL-*.txt`).
