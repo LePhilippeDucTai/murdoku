@@ -32,6 +32,21 @@ flutter build ipa                 # iOS: on a Mac with Xcode, after choosing a s
 The Android release build is signed with the debug key, which is enough to install the APK on
 your own phone. Publishing on a store needs a real key: see `android/app/build.gradle.kts`.
 
+## Continuous integration
+
+`.github/workflows/app.yml` runs on every pull request and every push to `main` that touches
+`app/`, and can be started by hand from the Actions tab. It analyses and tests the app, then
+builds it twice and keeps the results as downloadable artifacts of the run:
+
+- `sans-alibi-android`: the release APKs, one per processor architecture.
+- `sans-alibi-ios-unsigned`: `sans-alibi-unsigned.ipa`, built on a macOS runner without any Apple
+  account.
+
+The repository is public, so these runs are free. An iPhone refuses an app that is not signed:
+the `.ipa` has to be signed before it can be installed. A free Apple ID can sign it for your own
+iPhone, for seven days at a time and three apps at most; TestFlight and the App Store need the
+paid Apple Developer Program.
+
 ## Layout
 
 - `lib/model/`: a case (`puzzle.dart`), the rules (`rules.dart`), a player's progress.
