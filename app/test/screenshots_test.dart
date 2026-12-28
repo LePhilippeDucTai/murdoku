@@ -194,6 +194,13 @@ void main() {
       await tester.pumpAndSettle();
       await _shot(tester, dir, '${device.name}-game-clue');
 
+      // The same statement with the list pulled up: the plan shows through.
+      await tester.tap(find.byTooltip('Agrandir la liste'));
+      await tester.pumpAndSettle();
+      await _shot(tester, dir, '${device.name}-game-list');
+      await tester.tap(find.byTooltip('R\u00e9duire la liste'));
+      await tester.pumpAndSettle();
+
       // A conflict: two people on the same row.
       // The person picked above is still selected.
       await tester.tap(clue);
@@ -256,6 +263,33 @@ void main() {
     await tester.tap(find.byTooltip('R\u00e9glages'));
     await tester.pumpAndSettle();
     await _shot(tester, dir, 'tablet-options');
+    await _end(tester);
+  });
+
+  testWidgets('at night', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final z = all[14];
+    await _start(tester, pixel, {
+      'seenRules': true,
+      'case.1': _save(all[0], placed: 5, solved: true),
+      'case.${z.id}': _save(z, placed: 3, marks: [1, 2, 9], struck: [0]),
+      'lastCase': z.id,
+    });
+    await _shot(tester, dir, 'night-home');
+    await tester.tap(find.text('Reprendre'));
+    await tester.pumpAndSettle();
+    // A statement about two people, neither of them placed yet, cannot be drawn.
+    final pair = z.clues.indexWhere((c) => c.q != null && c.p > 2 && c.q! > 2);
+    final clue = find.textContaining(z.clues[pair].text, findRichText: true);
+    await tester.ensureVisible(clue);
+    await tester.pumpAndSettle();
+    await tester.tap(clue);
+    await tester.pumpAndSettle();
+    await _shot(tester, dir, 'night-game');
+    await tester.tap(find.byTooltip('Agrandir la liste'));
+    await tester.pumpAndSettle();
+    await _shot(tester, dir, 'night-game-list');
     await _end(tester);
   });
 }

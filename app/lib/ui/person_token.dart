@@ -7,7 +7,71 @@ import 'theme.dart';
 
 enum TokenRing { none, selected, error }
 
-/// The round badge that stands for a person, on the plan and everywhere a person is named.
+/// Draws the round counter that stands for a person. Suspects are solid colours; the victim is
+/// white with a black rim, so that it stands apart without relying on colour.
+void paintPerson(
+  Canvas canvas,
+  Offset center,
+  double size,
+  Person person, {
+  TokenRing ring = TokenRing.none,
+  bool letter = true,
+}) {
+  final radius = size / 2;
+  Paint fill(Color c) => Paint()..color = c;
+  if (ring != TokenRing.none) {
+    final wide = math.max(2.5, size * 0.1);
+    final error = ring == TokenRing.error;
+    canvas.drawCircle(
+      center,
+      radius + wide + (error ? 0 : 1),
+      fill(error ? Palette.error : Palette.ink),
+    );
+    if (!error) canvas.drawCircle(center, radius + wide, fill(Palette.spot));
+  }
+  final rim = math.max(1.0, size * (person.isVictim ? 0.09 : 0.06));
+  canvas.drawCircle(
+    center,
+    radius,
+    fill(person.isVictim ? Palette.ink : Colors.white),
+  );
+  canvas.drawCircle(center, radius - rim, fill(Palette.person(person)));
+  if (letter) {
+    _paintInitial(
+      canvas,
+      center,
+      size,
+      person,
+      person.isVictim ? Palette.ink : Colors.white,
+    );
+  }
+}
+
+void _paintInitial(
+  Canvas canvas,
+  Offset center,
+  double size,
+  Person person,
+  Color color,
+) {
+  final text = TextPainter(
+    text: TextSpan(
+      text: person.initial,
+      style: TextStyle(
+        fontFamily: fontFamily,
+        fontSize: size * 0.5,
+        height: 1,
+        fontWeight: FontWeight.w700,
+        color: color,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  text.paint(canvas, center - Offset(text.width / 2, text.height / 2));
+  text.dispose();
+}
+
+/// The counter of a person, on the plan and everywhere a person is named.
 class PersonToken extends StatelessWidget {
   const PersonToken(
     this.person, {
@@ -15,94 +79,66 @@ class PersonToken extends StatelessWidget {
     required this.size,
     this.ring = TokenRing.none,
     this.lifted = false,
+    this.emptySlot,
   });
 
   final Person person;
   final double size;
   final TokenRing ring;
 
-  /// Drawn with a deeper shadow, while it is carried under the finger.
+  /// Drawn with a shadow, while it is carried under the finger.
   final bool lifted;
 
+  /// When set, only the outline of the counter is drawn, in this colour: the counter itself is
+  /// out on the plan.
+  final Color? emptySlot;
+
   @override
-  Widget build(BuildContext context) {
-    final ringColor = switch (ring) {
-      TokenRing.none => null,
-      TokenRing.selected => Palette.brass,
-      TokenRing.error => Palette.bad,
-    };
-    return SizedBox.square(
-      dimension: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Palette.person(person),
-          border: person.isVictim
-              ? null
-              : Border.all(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  width: math.max(1.5, size * 0.06),
-                ),
-          boxShadow: [
-            if (ringColor != null)
-              BoxShadow(
-                color: ringColor,
-                spreadRadius: math.max(2.5, size * 0.09),
-              ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: lifted ? 0.5 : 0.35),
-              blurRadius: lifted ? 14 : 3,
-              offset: Offset(0, lifted ? 8 : 1.5),
-            ),
-          ],
-        ),
-        child: CustomPaint(
-          painter: person.isVictim
-              ? _DashedRing(math.max(1.5, size * 0.06))
-              : null,
-          child: Center(
-            child: Text(
-              person.initial,
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(
-                fontFamily: Fonts.body,
-                fontSize: size * 0.46,
-                height: 1,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _TokenPainter(person, ring, lifted, emptySlot),
+  );
 }
 
-/// The victim's badge has a dashed rim, so that it stands apart without relying on colour.
-class _DashedRing extends CustomPainter {
-  const _DashedRing(this.width);
-  final double width;
+class _TokenPainter extends CustomPainter {
+  const _TokenPainter(this.person, this.ring, this.lifted, this.emptySlot);
+  final Person person;
+  final TokenRing ring;
+  final bool lifted;
+  final Color? emptySlot;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.92)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width;
-    final rect = (Offset.zero & size).deflate(width / 2);
-    const dashes = 14;
-    for (var i = 0; i < dashes; i++) {
-      canvas.drawArc(
-        rect,
-        i * 2 * math.pi / dashes,
-        math.pi / dashes * 1.1,
-        false,
-        paint,
+    final center = size.center(Offset.zero);
+    final slot = emptySlot;
+    if (slot != null) {
+      canvas.drawCircle(
+        center,
+        size.width / 2 - 1,
+        Paint()
+          ..color = slot
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+      _paintInitial(canvas, center, size.width, person, slot);
+      return;
+    }
+    if (lifted) {
+      canvas.drawCircle(
+        center + const Offset(0, 6),
+        size.width / 2,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.35)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
       );
     }
+    paintPerson(canvas, center, size.width, person, ring: ring);
   }
 
   @override
-  bool shouldRepaint(_DashedRing old) => old.width != width;
+  bool shouldRepaint(_TokenPainter old) =>
+      old.person != person ||
+      old.ring != ring ||
+      old.lifted != lifted ||
+      old.emptySlot != emptySlot;
 }

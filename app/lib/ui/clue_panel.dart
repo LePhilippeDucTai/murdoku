@@ -7,13 +7,38 @@ import 'theme.dart';
 
 /// The statements of the case. A tap shows on the plan what a clue allows; the tick on the
 /// right strikes it through once it has been used.
+///
+/// On a phone the list shares the height with the plan. Its header pulls it up to the full
+/// height, and the plan then shows through it.
 class CluePanel extends StatefulWidget {
-  const CluePanel({super.key, required this.game});
+  const CluePanel({super.key, required this.game, this.expansion});
 
   final GameController game;
 
+  /// Set on a phone, where the list can be pulled up over the plan.
+  final PanelExpansion? expansion;
+
   @override
   State<CluePanel> createState() => _CluePanelState();
+}
+
+/// How far the list is pulled up over the plan, from 0 to 1, and how it moves.
+class PanelExpansion {
+  const PanelExpansion({
+    required this.position,
+    required this.onToggle,
+    required this.onDrag,
+    required this.onRelease,
+  });
+
+  final Animation<double> position;
+  final VoidCallback onToggle;
+
+  /// The finger moved down by this many pixels, or up when negative.
+  final ValueChanged<double> onDrag;
+
+  /// The finger left the header, at this vertical speed.
+  final ValueChanged<double> onRelease;
 }
 
 class _CluePanelState extends State<CluePanel> {
@@ -87,86 +112,150 @@ class _CluePanelState extends State<CluePanel> {
   Widget build(BuildContext context) {
     final game = widget.game;
     final puzzle = game.puzzle;
-    final theme = Theme.of(context);
+    final position = widget.expansion?.position;
     return ListenableBuilder(
-      listenable: game,
+      listenable: Listenable.merge([game, position]),
       builder: (context, _) {
+        // Pulled up, the list is there to be read, over a plan: nothing in it fades.
+        final reading = position != null && position.value > 0.5;
         final struck = game.progress.struck.length;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: Palette.surface,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // A fixed height, so that a message replacing the title never moves the list.
-                Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Header(
+              expansion: widget.expansion,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 120),
+                layoutBuilder: (current, previous) => Stack(
                   alignment: Alignment.centerLeft,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.centerLeft,
-                      children: [...previous, ?current],
-                    ),
-                    child: game.message != null
-                        ? _Message(
-                            game.message!,
-                            key: ValueKey(game.message!.text),
-                          )
-                        : Row(
-                            key: const ValueKey('title'),
-                            children: [
-                              Text(
-                                'T\u00e9moignages',
-                                style: theme.textTheme.titleSmall!.copyWith(
-                                  color: Palette.brass,
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                struck == 0
-                                    ? '${puzzle.clues.length} indices'
-                                    : '$struck sur ${puzzle.clues.length} barr\u00e9s',
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                  ),
+                  children: [...previous, ?current],
                 ),
-                const Divider(),
-                Expanded(
-                  // Not a lazy list: every row must exist for the panel to scroll to any of them.
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
-                    child: Column(
-                      children: [
-                        for (var k = 0; k < puzzle.clues.length; k++)
-                          _ClueRow(
-                            key: _keys[k],
-                            puzzle: puzzle,
-                            clue: puzzle.clues[k],
-                            struck: game.progress.struck.contains(k),
-                            focused: game.focusedClue == k,
-                            faded:
-                                game.selected != null &&
-                                !puzzle.clues[k].involves(game.selected!),
-                            onTap: () => game.focusClue(k),
-                            onStrike: () => game.toggleStruck(k),
+                child: game.message != null
+                    ? _Message(game.message!, key: ValueKey(game.message!.text))
+                    : Row(
+                        key: const ValueKey('title'),
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${puzzle.clues.length} témoignages',
+                              style: context.text.titleMedium!.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+                          if (struck > 0)
+                            Text(
+                              struck == 1 ? '1 barré' : '$struck barrés',
+                              style: context.text.bodySmall,
+                            ),
+                        ],
+                      ),
+              ),
             ),
-          ),
+            const Divider(),
+            Expanded(
+              // Not a lazy list: every row must exist for the panel to scroll to any of them.
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                child: Column(
+                  children: [
+                    for (var k = 0; k < puzzle.clues.length; k++)
+                      _ClueRow(
+                        key: _keys[k],
+                        puzzle: puzzle,
+                        clue: puzzle.clues[k],
+                        struck: game.progress.struck.contains(k),
+                        focused: game.focusedClue == k,
+                        faded:
+                            !reading &&
+                            game.selected != null &&
+                            game.focusedClue != k &&
+                            !puzzle.clues[k].involves(game.selected!),
+                        onTap: () => game.focusClue(k),
+                        onStrike: () => game.toggleStruck(k),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// The title of the list, or the message that stands in for it. Its height is fixed, so that a
+/// message never moves the list.
+class _Header extends StatelessWidget {
+  const _Header({required this.expansion, required this.child});
+  final PanelExpansion? expansion;
+  final Widget child;
+
+  static const height = 48.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final expansion = this.expansion;
+    if (expansion == null) {
+      return Container(
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        alignment: Alignment.centerLeft,
+        child: child,
+      );
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: expansion.onToggle,
+      onVerticalDragUpdate: (d) => expansion.onDrag(d.delta.dy),
+      onVerticalDragEnd: (d) => expansion.onRelease(d.primaryVelocity ?? 0),
+      child: Container(
+        height: height,
+        color: context.colors.surface,
+        child: Stack(
+          children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: Container(
+                width: 32,
+                height: 4,
+                margin: const EdgeInsets.only(top: 3),
+                decoration: BoxDecoration(
+                  color: context.colors.outline,
+                  borderRadius: const BorderRadius.all(Radius.circular(2)),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              top: 6,
+              child: Row(
+                children: [
+                  const SizedBox(width: 16),
+                  Expanded(child: child),
+                  AnimatedBuilder(
+                    animation: expansion.position,
+                    builder: (context, _) {
+                      final open = expansion.position.value > 0.5;
+                      return IconButton(
+                        tooltip: open
+                            ? 'Réduire la liste'
+                            : 'Agrandir la liste',
+                        onPressed: expansion.onToggle,
+                        icon: Icon(
+                          open ? Icons.expand_more : Icons.expand_less,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -177,15 +266,13 @@ class _Message extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (message.tone) {
-      Tone.neutral => Palette.text,
-      Tone.good => Palette.good,
-      Tone.bad => Palette.bad,
-    };
+    final color = message.tone == Tone.bad
+        ? context.colors.error
+        : context.colors.onSurface;
     final icon = switch (message.tone) {
-      Tone.neutral => Icons.info_outline_rounded,
-      Tone.good => Icons.check_circle_outline_rounded,
-      Tone.bad => Icons.error_outline_rounded,
+      Tone.neutral => Icons.info_outline,
+      Tone.good => Icons.check,
+      Tone.bad => Icons.error_outline,
     };
     return Semantics(
       liveRegion: true,
@@ -198,8 +285,7 @@ class _Message extends StatelessWidget {
               message.text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall!
-                  .copyWith(color: color, fontSize: 13.5, height: 1.2),
+              style: context.text.titleSmall!.copyWith(color: color),
             ),
           ),
         ],
@@ -230,75 +316,59 @@ class _ClueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
-      decoration: struck ? TextDecoration.lineThrough : null,
-      decorationColor: Palette.muted,
-      color: struck ? Palette.muted : Palette.text,
-    );
-    final second = clue.q;
+    final colors = context.colors;
+    final color = focused
+        ? colors.onSecondary
+        : struck
+        ? colors.onSurfaceVariant
+        : colors.onSurface;
     return AnimatedOpacity(
-      duration: const Duration(milliseconds: 160),
-      opacity: struck ? 0.55 : (faded ? 0.38 : 1),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Material(
-          color: focused
-              ? Palette.brass.withValues(alpha: 0.14)
-              : Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: focused
-                  ? Palette.brass.withValues(alpha: 0.7)
-                  : Colors.transparent,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: onStrike,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 10),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: second == null ? 26 : 42,
-                    height: 26,
-                    child: Stack(
-                      children: [
-                        if (second != null)
-                          Positioned(
-                            left: 16,
-                            child: PersonToken(puzzle.people[second], size: 26),
-                          ),
-                        PersonToken(puzzle.people[clue.p], size: 26),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text.rich(
-                        TextSpan(children: _emphasiseNames(clue.text, puzzle)),
-                        style: style,
+      duration: const Duration(milliseconds: 120),
+      opacity: faded ? 0.4 : 1,
+      child: Material(
+        color: focused ? colors.secondary : Colors.transparent,
+        borderRadius: rounded,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onStrike,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Row(
+              children: [
+                PersonToken(
+                  puzzle.people[clue.p],
+                  size: 26,
+                  emptySlot: struck ? color : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text.rich(
+                      TextSpan(children: _emphasiseNames(clue.text, puzzle)),
+                      style: context.text.bodyMedium!.copyWith(
+                        color: color,
+                        decoration: struck ? TextDecoration.lineThrough : null,
+                        decorationColor: color,
                       ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: onStrike,
-                    tooltip: struck
-                        ? 'R\u00e9tablir cet indice'
-                        : 'Barrer cet indice',
-                    icon: Icon(
-                      struck
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      color: struck ? Palette.brass : Palette.outline,
-                    ),
+                ),
+                IconButton(
+                  onPressed: onStrike,
+                  tooltip: struck
+                      ? 'Rétablir ce témoignage'
+                      : 'Barrer ce témoignage',
+                  icon: Icon(
+                    struck
+                        ? Icons.check_box_outlined
+                        : Icons.check_box_outline_blank,
+                    size: 22,
+                    color: focused || struck ? color : colors.outline,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

@@ -82,6 +82,10 @@ class BoardView extends StatefulWidget {
 
 class _BoardViewState extends State<BoardView> {
   double _cell = 1;
+  List<RoomName> _names = const [];
+
+  /// Cells a room name runs over: whoever stands there stands lower, clear of the name.
+  Set<int> _named = const {};
 
   /// While a finger paints crosses: whether the stroke adds or clears them.
   bool? _painting;
@@ -152,9 +156,14 @@ class _BoardViewState extends State<BoardView> {
         final side = constraints.biggest.shortestSide;
         final puzzle = game.puzzle;
         final n = puzzle.n;
-        _cell = (side - BoardView.gutter) / n;
+        final cell = (side - BoardView.gutter) / n;
+        if (cell != _cell) {
+          _cell = cell;
+          _names = layoutRoomNames(puzzle, cell);
+          _named = {for (final name in _names) ...name.cells};
+        }
         widget.drag
-          ..tokenSize = _cell * 0.9
+          ..tokenSize = _cell * 0.86
           ..lift = math.max(36, _cell * 0.95);
 
         return ListenableBuilder(
@@ -169,7 +178,7 @@ class _BoardViewState extends State<BoardView> {
                       if (puzzle.roomOf[c] == victimRoom) c,
                   }
                 : game.highlightedCells;
-            final tokenSize = _cell * 0.72;
+            final tokenSize = _cell * tokenShare;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) {
@@ -196,11 +205,14 @@ class _BoardViewState extends State<BoardView> {
                       child: CustomPaint(
                         painter: PlanPainter(
                           puzzle: puzzle,
+                          style: PlanStyle.of(context),
                           gutter: BoardView.gutter,
+                          names: _names,
                           marks: game.progress.marks,
                           shaded: lit == null ? game.shadedCells : const {},
                           highlighted: lit,
-                          ringHighlighted: !game.solved,
+                          spotlight: !game.solved,
+                          clashes: game.clashes,
                           dropCell: drag.hoverCell,
                           dropAllowed:
                               drag.hoverCell == null ||
@@ -238,7 +250,13 @@ class _BoardViewState extends State<BoardView> {
                           child: Semantics(
                             label:
                                 '${puzzle.people[entry.key].name} en ${puzzle.cellName(entry.value)}',
-                            child: Center(
+                            child: Align(
+                              alignment: Alignment(
+                                0,
+                                _named.contains(entry.value)
+                                    ? tokenDrop / ((1 - tokenShare) / 2)
+                                    : 0,
+                              ),
                               child: AnimatedOpacity(
                                 duration: const Duration(milliseconds: 120),
                                 opacity: drag.person == entry.key ? 0.25 : 1,
@@ -262,19 +280,6 @@ class _BoardViewState extends State<BoardView> {
                           ),
                         ),
                       ),
-                    // Above the people: the room names they would otherwise hide.
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: CustomPaint(
-                          painter: RoomTagsPainter(
-                            puzzle: puzzle,
-                            gutter: BoardView.gutter,
-                            occupied: game.positions.values.toSet(),
-                            lit: lit,
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -323,12 +328,11 @@ class _Refusal extends StatelessWidget {
               padding: const EdgeInsets.all(3),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Palette.bad.withValues(alpha: 0.45 * (1 - t)),
+                  color: Palette.error.withValues(alpha: 0.45 * (1 - t)),
                   border: Border.all(
-                    color: Palette.bad.withValues(alpha: 1 - t),
+                    color: Palette.error.withValues(alpha: 1 - t),
                     width: 2.5,
                   ),
-                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
             ),

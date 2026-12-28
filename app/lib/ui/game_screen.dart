@@ -25,17 +25,25 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
+class _GameScreenState extends State<GameScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final GameController game = GameController(widget.store, widget.puzzle);
   late final DragState drag = DragState(game);
   final GlobalKey _stage = GlobalKey();
   Timer? _timer;
+
+  /// How far the list of statements is pulled up over the plan, on a phone.
+  late final AnimationController _list = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  );
   bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
     widget.store.lastCase = widget.puzzle;
+    game.addListener(_clearPlanForCrosses);
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_foreground) game.addSecond();
@@ -61,9 +69,24 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     game.saveNow();
+    _list.dispose();
     drag.dispose();
     game.dispose();
     super.dispose();
+  }
+
+  void _moveList({required bool open}) {
+    final target = open ? 1.0 : 0.0;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _list.value = target;
+    } else {
+      _list.animateTo(target, curve: Curves.easeOutCubic);
+    }
+  }
+
+  /// Crosses are drawn on the plan: picking that tool takes the list off it.
+  void _clearPlanForCrosses() {
+    if (game.markMode && _list.value > 0) _moveList(open: false);
   }
 
   /// The case to move on to: the next unsolved one after this, wrapping around.
@@ -79,6 +102,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
   Future<void> _check() async {
     if (!game.check()) return;
+    // The question and the verdict are read against the plan.
+    _moveList(open: false);
     final found = await showAccusation(context, game);
     if (found && mounted) await _close();
   }
@@ -101,46 +126,34 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final puzzle = widget.puzzle;
-    final t = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
-        title: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListenableBuilder(
-              listenable: Listenable.merge([game.clock, widget.store]),
-              builder: (context, _) => Text(
-                [
-                  'AFFAIRE ${puzzle.id}',
-                  puzzle.level.label.toUpperCase(),
-                  if (widget.store.showClock) formatDuration(game.clock.value),
-                ].join('  \u00b7  '),
-                style: t.labelSmall!.copyWith(
-                  color: Palette.muted,
-                  letterSpacing: 0.8,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            const SizedBox(height: 1),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(puzzle.caseTitle, style: t.titleLarge),
-            ),
-          ],
+        systemOverlayStyle: systemBars(context),
+        // Leaves the case even when the list is up, unlike the system's back gesture.
+        leading: BackButton(onPressed: () => Navigator.pop(context)),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(puzzle.caseTitle, style: context.text.titleLarge),
         ),
         actions: [
+          ListenableBuilder(
+            listenable: Listenable.merge([game.clock, widget.store]),
+            builder: (context, _) => widget.store.showClock
+                ? _Clock(game.clock.value)
+                : const SizedBox.shrink(),
+          ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Comment jouer',
             onPressed: () => showRules(context),
-            icon: const Icon(Icons.help_outline_rounded),
+            icon: const Icon(Icons.help_outline),
           ),
           IconButton(
-            tooltip: 'R\u00e9glages',
+            tooltip: 'Réglages',
             onPressed: () =>
                 showOptions(context, widget.store, onRestart: game.reset),
-            icon: const Icon(Icons.tune_rounded),
+            icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 4),
         ],
@@ -165,42 +178,90 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Phone, upright: everything stacked, the plan and the statements visible together.
+  /// Phone, upright: everything stacked, the plan and the statements visible together. The
+  /// statements can be pulled up to the full height, and the plan shows through them.
   Widget _tall(Size size) {
-    const below =
-        78.0 + 72.0 + 124.0; // tray, tools, and two statements at least
+    const around = EdgeInsets.fromLTRB(8, 6, 8, 2);
+    final tray =
+        around.vertical +
+        SuspectTray.heightFor(
+          size.width - around.horizontal,
+          game.puzzle.people.length,
+        );
     final side = math.min(
       size.width - 14,
-      math.max(220.0, size.height - below),
+      // Leaves room for two statements at least.
+      math.max(220.0, size.height - tray - _Tools.height - 134),
     );
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: SizedBox.square(
-            dimension: side,
-            child: BoardView(game: game, drag: drag),
-          ),
+    final listTop = side + tray;
+    final expansion = PanelExpansion(
+      position: _list,
+      onToggle: () => _moveList(open: _list.value < 0.5),
+      onDrag: (dy) => _list.value -= dy / listTop,
+      onRelease: (speed) =>
+          _moveList(open: speed.abs() > 300 ? speed < 0 : _list.value > 0.5),
+    );
+    return AnimatedBuilder(
+      animation: _list,
+      builder: (context, panel) => PopScope(
+        canPop: _list.value == 0,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) _moveList(open: false);
+        },
+        child: Stack(
+          children: [
+            Positioned(
+              left: (size.width - side - 10) / 2,
+              top: 0,
+              child: SizedBox.square(
+                dimension: side,
+                child: BoardView(game: game, drag: drag),
+              ),
+            ),
+            Positioned(
+              left: around.left,
+              right: around.right,
+              top: side + around.top,
+              height: tray - around.vertical,
+              // Only the plan shows through the list: names behind text would be noise.
+              child: Opacity(
+                opacity: 1 - _list.value,
+                child: SuspectTray(game: game, drag: drag),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: listTop * (1 - _list.value),
+              bottom: _Tools.height,
+              child: ColoredBox(
+                color: context.colors.surface.withValues(
+                  alpha: 1 - (1 - _veil) * _list.value,
+                ),
+                child: panel,
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _Tools(
+                game: game,
+                onCheck: _check,
+                onNext: _nextCase == null ? null : () => _open(_nextCase!),
+                onReview: _close,
+              ),
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
-          child: SuspectTray(game: game, drag: drag),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-            child: CluePanel(game: game),
-          ),
-        ),
-        _Tools(
-          game: game,
-          onCheck: _check,
-          onNext: _nextCase == null ? null : () => _open(_nextCase!),
-          onReview: _close,
-        ),
-      ],
+      ),
+      child: CluePanel(game: game, expansion: expansion),
     );
   }
+
+  /// Opacity of the list over the plan: the statements stay well above the contrast that
+  /// reading needs, even over a black wall, and the cells they light up still show.
+  static const _veil = 0.78;
 
   /// Tablet or phone on its side: the plan on the left, the rest on the right.
   Widget _wide(Size size) {
@@ -222,12 +283,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 padding: const EdgeInsets.only(right: 10),
                 child: SuspectTray(game: game, drag: drag),
               ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: CluePanel(game: game),
-                ),
-              ),
+              Expanded(child: CluePanel(game: game)),
               _Tools(
                 game: game,
                 onCheck: _check,
@@ -238,6 +294,35 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The time spent on the case. Each digit has the same width, so that nothing moves as it runs.
+class _Clock extends StatelessWidget {
+  const _Clock(this.seconds);
+  final int seconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.titleSmall!.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
+    final digit = MediaQuery.textScalerOf(context).scale(style.fontSize!) * 0.7;
+    final time = formatDuration(seconds);
+    return Semantics(
+      label: time,
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          const SizedBox(width: 12),
+          for (final char in time.split(''))
+            SizedBox(
+              width: char == ':' ? digit * 0.45 : digit,
+              child: Text(char, textAlign: TextAlign.center, style: style),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -288,98 +373,103 @@ class _Tools extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback onReview;
 
+  static const height = 65.0;
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: game,
-      builder: (context, _) => Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-        child: SizedBox(
-          height: 52,
-          child: game.solved ? _closed(context) : _open(),
+      builder: (context, _) => Container(
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: context.colors.outlineVariant)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: game.solved ? _closed(context) : _open(),
         ),
       ),
     );
   }
 
-  Widget _open() {
-    return Row(
-      children: [
+  List<Widget> _open() {
+    return [
+      Expanded(
+        child: _Tool(
+          icon: Icons.undo,
+          label: 'Annuler',
+          onTap: game.canUndo ? game.undo : null,
+        ),
+      ),
+      Expanded(
+        child: _Tool(
+          icon: Icons.close,
+          label: 'Croix',
+          active: game.markMode,
+          onTap: game.toggleMarkMode,
+        ),
+      ),
+      Expanded(
+        child: _Tool(
+          icon: Icons.lightbulb_outline,
+          label: 'Indice',
+          onTap: game.hint,
+        ),
+      ),
+      // Checking is a tool like the others until everyone is placed. Then it is the one thing
+      // left to do, and it looks like it.
+      if (!game.allPlaced)
         Expanded(
           child: _Tool(
-            icon: Icons.undo_rounded,
-            label: 'Annuler',
-            onTap: game.canUndo ? game.undo : null,
+            icon: Icons.fact_check_outlined,
+            label: 'Vérifier',
+            onTap: onCheck,
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _Tool(
-            icon: Icons.close_rounded,
-            label: 'Croix',
-            active: game.markMode,
-            onTap: game.toggleMarkMode,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _Tool(
-            icon: Icons.lightbulb_outline_rounded,
-            label: 'Indice',
-            onTap: game.hint,
-          ),
-        ),
+        )
+      else ...[
         const SizedBox(width: 8),
         Expanded(
           flex: 2,
           child: FilledButton(
             onPressed: onCheck,
             style: FilledButton.styleFrom(padding: EdgeInsets.zero),
-            child: Text(game.allPlaced ? 'Conclure' : 'V\u00e9rifier'),
+            child: const Text('Conclure'),
           ),
         ),
       ],
-    );
+    ];
   }
 
-  Widget _closed(BuildContext context) {
+  List<Widget> _closed(BuildContext context) {
     final murderer = game.puzzle.people[game.puzzle.murderer];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: Material(
-            color: Palette.surface,
-            borderRadius: BorderRadius.circular(16),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onReview,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  children: [
-                    PersonToken(murderer, size: 30, ring: TokenRing.selected),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Class\u00e9e\u00a0: ${murderer.firstName}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                  ],
+    return [
+      Expanded(
+        child: InkWell(
+          onTap: onReview,
+          borderRadius: rounded,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                PersonToken(murderer, size: 32),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Coupable\u00a0: ${murderer.firstName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.titleMedium,
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
-        if (onNext != null) ...[
-          const SizedBox(width: 8),
-          FilledButton(onPressed: onNext, child: const Text('Suivante')),
-        ],
-      ],
-    );
+      ),
+      if (onNext != null)
+        FilledButton(onPressed: onNext, child: const Text('Suivante')),
+    ];
   }
 }
 
@@ -399,9 +489,10 @@ class _Tool extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final colors = context.colors;
     final color = active
-        ? Palette.brass
-        : (enabled ? Palette.text : Palette.muted.withValues(alpha: 0.45));
+        ? colors.onSecondary
+        : colors.onSurface.withValues(alpha: enabled ? 1 : 0.38);
     return Semantics(
       button: true,
       enabled: enabled,
@@ -409,33 +500,21 @@ class _Tool extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Material(
-        color: active ? Palette.brass.withValues(alpha: 0.16) : Palette.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: active ? Palette.brass : Colors.transparent,
-            width: 1.5,
-          ),
-        ),
+        color: active ? colors.secondary : Colors.transparent,
+        borderRadius: rounded,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 21, color: color),
-              const SizedBox(height: 2),
+              Icon(icon, size: 24, color: color),
+              const SizedBox(height: 3),
               Text(
                 label,
                 maxLines: 1,
                 textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  fontFamily: Fonts.body,
-                  fontSize: 11,
-                  height: 1.1,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
+                style: context.text.labelMedium!.copyWith(color: color),
               ),
             ],
           ),

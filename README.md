@@ -65,10 +65,15 @@ jusqu'au coupable.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/captures/accueil.png" width="200" alt="L'accueil et ses dossiers"><br><sub>Trente dossiers, trois niveaux</sub></td>
+    <td align="center"><img src="docs/captures/accueil.png" width="200" alt="L'accueil et ses trente plans"><br><sub>Trente plans, qui prennent leurs couleurs à mesure qu'on enquête</sub></td>
     <td align="center"><img src="docs/captures/enquete.png" width="200" alt="Une enquête en cours"><br><sub>Le plan, les suspects, les témoignages</sub></td>
     <td align="center"><img src="docs/captures/temoignage.png" width="200" alt="Un témoignage situé sur le plan"><br><sub>Un témoignage touché s'éclaire sur le plan</sub></td>
+    <td align="center"><img src="docs/captures/liste.png" width="200" alt="La liste des témoignages agrandie, le plan visible derrière"><br><sub>La liste se tire vers le haut, le plan reste visible derrière</sub></td>
+  </tr>
+  <tr>
     <td align="center"><img src="docs/captures/accusation.png" width="200" alt="Le moment d'accuser"><br><sub>Tout le monde est placé : qui a tué ?</sub></td>
+    <td align="center"><img src="docs/captures/verdict.png" width="200" alt="Le coupable démasqué, sa pièce éclairée sur le plan"><br><sub>Le verdict, avec la pièce du crime sous les yeux</sub></td>
+    <td align="center"><img src="docs/captures/nuit.png" width="200" alt="Une enquête en thème sombre"><br><sub>Le jeu suit le thème sombre du téléphone</sub></td>
   </tr>
 </table>
 
@@ -148,13 +153,14 @@ Le détail (tests, compilation Android et iOS, organisation du code) est dans
 | Exclure une case | Appui long sur la case : une croix apparaît |
 | Exclure plusieurs cases | Outil **Croix**, puis glissez le doigt sur le plan |
 | Lire un témoignage sur le plan | Touchez-le : les cases qu'il autorise s'éclairent |
+| Lire la liste en grand, sur téléphone | Tirez son en-tête vers le haut : le plan reste visible derrière |
 | Classer un témoignage exploité | Cochez-le : il est barré |
 | Revenir en arrière | **Annuler**, coup par coup |
 | Vous débloquer | **Vérifier** compte les erreurs, **Indice** place une personne |
 
-Le jeu grise les lignes et les colonnes déjà occupées, signale deux personnes qui se gênent, et
-retient tout après chaque coup : positions, croix, témoignages barrés et chronomètre. On peut
-fermer l'application au milieu d'une enquête et la retrouver telle quelle.
+Le jeu pâlit les lignes et les colonnes déjà occupées, relie d'un trait rouge deux personnes qui
+se gênent, et retient tout après chaque coup : positions, croix, témoignages barrés et
+chronomètre. On peut fermer l'application au milieu d'une enquête et la retrouver telle quelle.
 
 **Le mobilier compte.** « Juste à côté » d'un meuble veut dire sur une case qui le touche par un
 côté. On ne peut pas se tenir sur une table, une plante, une étagère ou un piano ; on peut
@@ -164,7 +170,7 @@ s'asseoir sur une chaise, s'allonger sur un lit, se tenir sur un tapis.
 
 - **`app/`** : l'application, écrite en [Flutter](https://flutter.dev). Le plan et son mobilier
   sont dessinés à la main dans un `CustomPainter`, les règles vivent à part de l'interface, et
-  85 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
+  89 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
 - **`gen.mjs`** : le générateur d'affaires. Il tire un plan, un mobilier et une solution, rédige
   les témoignages qui la décrivent, puis retire tous ceux dont on peut se passer sans que la
   solution cesse d'être unique. `node gen.mjs --app
@@ -208,6 +214,5 @@ relance le script et on relit le texte. Les sessions Claude Code le font avec le
 
 ## Crédits
 
-Les polices [Inter](https://rsms.me/inter/) et
-[Playfair Display](https://github.com/clauseggers/Playfair) sont distribuées sous licence SIL Open
-Font License ; leurs textes sont dans `app/assets/fonts/`.
+La police [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) est distribuée sous
+licence SIL Open Font License ; son texte est dans `app/assets/fonts/`.

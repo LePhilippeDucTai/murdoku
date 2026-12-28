@@ -40,9 +40,9 @@ application, puis `app/tool/make_showcase.js`, qui en tire `docs/vitrine.png` (l
 - Un nouvel écran ou un nouvel état mérite sa place ? Ajoutez son scénario dans
   `screenshots_test.dart`, son entrée dans le tableau `gallery` de `make_showcase.js`, puis sa
   vignette et sa légende dans le README.
-- Les trois écrans de la bannière sont listés dans `banner`, et ses trois pastilles (« 30
-  affaires », etc.) sont écrites en dur dans `make_showcase.js` : mettez-les à jour si elles
-  deviennent fausses.
+- Les trois écrans de la bannière sont listés dans `banner`, et son texte (nombre
+  d'affaires, plateformes) est écrit en dur dans `make_showcase.js` : mettez-le à jour s'il
+  devient faux.
 
 Ouvrez ensuite chaque image régénérée et regardez-la vraiment : écran vide, texte coupé,
 téléphone qui sort de la bannière, capture qui ne montre plus ce que dit sa légende. Le script

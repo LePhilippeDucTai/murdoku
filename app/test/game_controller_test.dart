@@ -74,6 +74,39 @@ void main() {
     expect(game.positions, {2: z.solution[1], 1: z.solution[0]});
   });
 
+  test(
+    'a statement about two people says whom to place before it can be drawn',
+    () {
+      final z = puzzles.firstWhere((z) => z.clues.any((c) => c.q != null));
+      final game = GameController(store, z);
+      final k = z.clues.indexWhere((c) => c.q != null);
+      final clue = z.clues[k];
+
+      game.focusClue(k);
+      expect(game.highlightedCells, isNull);
+      expect(game.message!.text, contains(z.people[clue.p].firstName));
+      expect(game.message!.text, contains(z.people[clue.q!].firstName));
+      game.focusClue(k);
+      expect(game.message, isNull, reason: 'the advice leaves with the focus');
+
+      game.place(clue.p, z.solution[clue.p]);
+      game.focusClue(k);
+      expect(game.highlightedCells, isNotNull);
+      expect(game.message, isNull);
+    },
+  );
+
+  test('a clash links the cells of the two people', () {
+    final row = [
+      for (var c = 0; c < z.n; c++)
+        if (!z.isBlocked(c)) c,
+    ];
+    game.place(0, row[0]);
+    expect(game.clashes, isEmpty);
+    game.place(1, row[1]);
+    expect(game.clashes, [(row[0], row[1])]);
+  });
+
   test('two people on a row are flagged', () {
     final row = [
       for (var c = 0; c < z.n; c++)

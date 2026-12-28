@@ -91,20 +91,22 @@ bool? clueHolds(Puzzle z, Clue clue, Map<int, int> positions) {
   }
 }
 
-/// People who share a row or a column with someone else.
-Set<int> peopleInConflict(Puzzle z, Map<int, int> positions) {
-  final out = <int>{};
+/// Pairs of people who share a row or a column.
+List<(int, int)> clashingPairs(Puzzle z, Map<int, int> positions) {
   final list = positions.entries.toList();
-  for (var i = 0; i < list.length; i++) {
-    for (var j = i + 1; j < list.length; j++) {
-      final a = list[i].value, b = list[j].value;
-      if (z.rowOf(a) == z.rowOf(b) || z.colOf(a) == z.colOf(b)) {
-        out.addAll([list[i].key, list[j].key]);
-      }
-    }
-  }
-  return out;
+  return [
+    for (var i = 0; i < list.length; i++)
+      for (var j = i + 1; j < list.length; j++)
+        if (z.rowOf(list[i].value) == z.rowOf(list[j].value) ||
+            z.colOf(list[i].value) == z.colOf(list[j].value))
+          (list[i].key, list[j].key),
+  ];
 }
+
+/// People who share a row or a column with someone else.
+Set<int> peopleInConflict(Puzzle z, Map<int, int> positions) => {
+  for (final (a, b) in clashingPairs(z, positions)) ...[a, b],
+};
 
 /// Whether [positions] is the full solution: everyone placed legally, every clue true, and the
 /// victim sharing a room with exactly one person.
