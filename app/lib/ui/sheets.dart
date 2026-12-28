@@ -337,25 +337,26 @@ class _SuspectChoice extends StatelessWidget {
 enum SolvedChoice { next, stay }
 
 /// The closing scene of a case: who did it, and how the investigation went. It opens under the
-/// plan, where the room of the crime stays lit.
+/// plan, where the room of the crime stays lit. [next] is the label of the button that moves on
+/// to another case, or null when none is left.
 Future<SolvedChoice?> showSolved(
   BuildContext context,
   GameController game, {
-  required bool hasNext,
+  required String? next,
 }) {
   return showModalBottomSheet<SolvedChoice>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     barrierColor: Colors.black.withValues(alpha: 0.2),
-    builder: (context) => _Solved(game: game, hasNext: hasNext),
+    builder: (context) => _Solved(game: game, next: next),
   );
 }
 
 class _Solved extends StatelessWidget {
-  const _Solved({required this.game, required this.hasNext});
+  const _Solved({required this.game, required this.next});
   final GameController game;
-  final bool hasNext;
+  final String? next;
 
   @override
   Widget build(BuildContext context) {
@@ -392,7 +393,7 @@ class _Solved extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${murderer.feminine ? 'Seule' : 'Seul'} avec ${victim.name} ${_inRoom(room)}.',
+                      '${murderer.feminine ? 'Seule' : 'Seul'} avec ${victim.name} dans ${roomWithArticle(room)}.',
                       style: t.bodyLarge,
                     ),
                   ],
@@ -407,10 +408,10 @@ class _Solved extends StatelessWidget {
               color: context.colors.onSurfaceVariant,
             ),
           ),
-          if (!hasNext) ...[
+          if (next == null) ...[
             const SizedBox(height: 8),
             Text(
-              'C’était la dernière\u00a0: toutes les affaires sont classées.',
+              'C’était la dernière. L’accueil en invente de nouvelles à volonté.',
               style: t.titleMedium,
             ),
           ],
@@ -429,7 +430,7 @@ class _Solved extends StatelessWidget {
                   ),
                 ),
               ),
-              if (hasNext) ...[
+              if (next != null) ...[
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(
@@ -437,10 +438,7 @@ class _Solved extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                     ),
-                    child: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Affaire suivante'),
-                    ),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(next!)),
                   ),
                 ),
               ],
@@ -492,22 +490,6 @@ class _Verdict extends StatelessWidget {
       child: child,
     );
   }
-}
-
-/// "dans la cave", "dans le bureau": the room name with its article. No room of the game starts
-/// with a vowel sound ("hall" takes "le").
-String _inRoom(String room) {
-  final lower = room.toLowerCase();
-  const feminine = {
-    'cuisine',
-    'biblioth\u00e8que',
-    'chambre',
-    'salle de bain',
-    'v\u00e9randa',
-    'salle \u00e0 manger',
-    'cave',
-  };
-  return feminine.contains(lower) ? 'dans la $lower' : 'dans le $lower';
 }
 
 /// A yes or no question before something that cannot be undone.
@@ -634,7 +616,7 @@ Future<void> showOptions(
                     final yes = await confirm(
                       context,
                       title: 'Tout effacer\u00a0?',
-                      body: 'Toutes les affaires redeviendront neuves. Cette action est d\u00e9finitive.',
+                      body: 'Toutes les affaires redeviendront neuves, et les in\u00e9dites dispara\u00eetront. Cette action est d\u00e9finitive.',
                       action: 'Tout effacer',
                     );
                     if (!yes) return;

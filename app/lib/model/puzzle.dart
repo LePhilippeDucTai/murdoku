@@ -28,6 +28,12 @@ enum Furniture {
   /// Nobody can stand on a blocking piece of furniture.
   final bool blocking;
 
+  /// "une table", "un lit".
+  String get withArticle => switch (this) {
+    table || plant || shelf || chair => 'une ${label.toLowerCase()}',
+    piano || bed || rug => 'un ${label.toLowerCase()}',
+  };
+
   static Furniture? parse(Object? key) {
     if (key == null) return null;
     return values.firstWhere((f) => f.key == key);
@@ -50,6 +56,21 @@ enum ClueType {
   north,
   west,
   nextTo,
+}
+
+/// "la cave", "le bureau": the name of a room with its article. No room of the game starts with
+/// a vowel sound ("hall" takes "le").
+String roomWithArticle(String room) {
+  const feminine = {
+    'Cuisine',
+    'Biblioth\u00e8que',
+    'Chambre',
+    'Salle de bain',
+    'V\u00e9randa',
+    'Salle \u00e0 manger',
+    'Cave',
+  };
+  return '${feminine.contains(room) ? 'la' : 'le'} ${room.toLowerCase()}';
 }
 
 class Person {
@@ -150,6 +171,55 @@ class Puzzle {
       ],
     );
   }
+
+  /// The same form as in the puzzle file.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'level': level.name,
+    'N': n,
+    'rooms': rooms,
+    'roomOf': roomOf,
+    'obj': [for (final f in furniture) f?.key],
+    'people': [
+      for (final p in people)
+        {
+          'name': p.name,
+          'g': p.feminine ? 'f' : 'm',
+          if (p.isVictim) 'victim': true,
+        },
+    ],
+    'victim': victim,
+    'murderer': murderer,
+    'solution': solution,
+    'clues': [
+      for (final c in clues)
+        {
+          'p': c.p,
+          'text': c.text,
+          'c': {
+            't': c.type.name,
+            'p': c.p,
+            'q': ?c.q,
+            'v': ?(c.value ?? c.furniture?.key),
+          },
+        },
+    ],
+  };
+
+  /// The same plan and people, with other clues.
+  Puzzle withClues(List<Clue> clues) => Puzzle(
+    id: id,
+    level: level,
+    n: n,
+    rooms: rooms,
+    roomOf: roomOf,
+    furniture: furniture,
+    people: people,
+    victim: victim,
+    murderer: murderer,
+    solution: solution,
+    clues: clues,
+  );
 
   static List<Puzzle> listFromJson(String source) {
     return [

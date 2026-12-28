@@ -42,8 +42,8 @@ Set<int>? cellsAllowedBy(Puzzle z, Clue clue, Map<int, int> positions) {
       if ((a == null) == (b == null)) return null;
       // The clue reads "p relation q": test the missing end against the placed one.
       test = a == null
-          ? (c) => _relates(z, clue.type, c, b!)
-          : (c) => _relates(z, clue.type, a, c);
+          ? (c) => relates(z, clue.type, c, b!)
+          : (c) => relates(z, clue.type, a, c);
   }
   return {
     for (var c = 0; c < z.cellCount; c++)
@@ -51,7 +51,8 @@ Set<int>? cellsAllowedBy(Puzzle z, Clue clue, Map<int, int> positions) {
   };
 }
 
-bool _relates(Puzzle z, ClueType type, int a, int b) {
+/// Whether someone on [a] and someone on [b] stand as a clue between two people says.
+bool relates(Puzzle z, ClueType type, int a, int b) {
   return switch (type) {
     ClueType.same => z.roomOf[a] == z.roomOf[b],
     ClueType.diff => z.roomOf[a] != z.roomOf[b],
@@ -85,7 +86,7 @@ bool? clueHolds(Puzzle z, Clue clue, Map<int, int> positions) {
         ClueType.west ||
         ClueType.nextTo:
       final b = positions[clue.q];
-      return b == null ? null : _relates(z, clue.type, a, b);
+      return b == null ? null : relates(z, clue.type, a, b);
     default:
       return cellsAllowedBy(z, clue, positions)!.contains(a);
   }

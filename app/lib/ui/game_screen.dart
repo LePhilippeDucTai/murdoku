@@ -8,6 +8,7 @@ import '../game/game_controller.dart';
 import '../model/progress.dart';
 import '../model/puzzle.dart';
 import 'board_view.dart';
+import 'busy_label.dart';
 import 'clue_panel.dart';
 import 'person_token.dart';
 import 'sheets.dart';
@@ -92,7 +93,28 @@ class _GameScreenState extends State<GameScreen>
     if (_lastTool != null && _list.value > 0) _moveList(open: false);
   }
 
-  /// The case to move on to: the next unsolved one after this, wrapping around.
+  /// An invented case is followed by another one, invented when the player asks for it.
+  bool get _endless => widget.store.isInvented(widget.puzzle);
+  bool _inventing = false;
+
+  VoidCallback? get _onNext => _endless || _nextCase != null ? _goOn : null;
+
+  Future<void> _goOn() async {
+    if (_inventing) return;
+    if (!_endless) {
+      _open(_nextCase!);
+      return;
+    }
+    setState(() => _inventing = true);
+    try {
+      final z = await widget.store.invent(widget.puzzle.level);
+      if (mounted) _open(z);
+    } finally {
+      if (mounted) setState(() => _inventing = false);
+    }
+  }
+
+  /// The case that follows among those of the app: the next unsolved one, wrapping around.
   Puzzle? get _nextCase {
     final all = widget.store.puzzles;
     final here = all.indexOf(widget.puzzle);
@@ -112,9 +134,16 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Future<void> _close() async {
-    final next = _nextCase;
-    final choice = await showSolved(context, game, hasNext: next != null);
-    if (choice == SolvedChoice.next && next != null && mounted) _open(next);
+    final choice = await showSolved(
+      context,
+      game,
+      next: _endless
+          ? 'Nouvelle affaire'
+          : _nextCase != null
+          ? 'Affaire suivante'
+          : null,
+    );
+    if (choice == SolvedChoice.next && mounted) await _goOn();
   }
 
   void _open(Puzzle z) {
@@ -251,8 +280,9 @@ class _GameScreenState extends State<GameScreen>
               child: _Tools(
                 game: game,
                 onCheck: _check,
-                onNext: _nextCase == null ? null : () => _open(_nextCase!),
+                onNext: _onNext,
                 onReview: _close,
+                inventing: _inventing,
               ),
             ),
           ],
@@ -290,8 +320,9 @@ class _GameScreenState extends State<GameScreen>
               _Tools(
                 game: game,
                 onCheck: _check,
-                onNext: _nextCase == null ? null : () => _open(_nextCase!),
+                onNext: _onNext,
                 onReview: _close,
+                inventing: _inventing,
               ),
             ],
           ),
@@ -369,12 +400,16 @@ class _Tools extends StatelessWidget {
     required this.onCheck,
     required this.onNext,
     required this.onReview,
+    required this.inventing,
   });
 
   final GameController game;
   final VoidCallback onCheck;
   final VoidCallback? onNext;
   final VoidCallback onReview;
+
+  /// Whether the next case is being invented.
+  final bool inventing;
 
   static const height = 65.0;
 
@@ -481,7 +516,10 @@ class _Tools extends StatelessWidget {
         ),
       ),
       if (onNext != null)
-        FilledButton(onPressed: onNext, child: const Text('Suivante')),
+        FilledButton(
+          onPressed: inventing ? null : onNext,
+          child: BusyLabel('Suivante', busy: inventing),
+        ),
     ];
   }
 }

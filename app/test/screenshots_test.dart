@@ -5,6 +5,7 @@
 // Without SHOTS_DIR this file does nothing, so it stays out of the way of the test suite.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -12,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sans_alibi/data/store.dart';
+import 'package:sans_alibi/generator/generator.dart';
 import 'package:sans_alibi/main.dart';
 import 'package:sans_alibi/model/progress.dart';
 import 'package:sans_alibi/model/puzzle.dart';
@@ -148,6 +150,19 @@ void main() {
     File('assets/puzzles.json').readAsStringSync(),
   );
 
+  // A few invented cases, always the same: two solved and one in progress.
+  final generator = CaseGenerator(Random(4));
+  final invented = [
+    for (final (i, level) in [Level.hard, Level.medium, Level.medium].indexed)
+      generator.invent(level, id: 1003 - i),
+  ];
+  final playedInvented = {
+    'invented': jsonEncode(invented),
+    'inventedSolved': 2,
+    for (final (i, z) in invented.indexed)
+      'case.${z.id}': _save(z, placed: i == 0 ? 2 : z.n, solved: i > 0),
+  };
+
   for (final device in [pixel, small]) {
     testWidgets('home, ${device.name}', (tester) async {
       await _start(tester, device, {
@@ -155,6 +170,7 @@ void main() {
         'case.1': _save(all[0], placed: 5, solved: true),
         'case.2': _save(all[1], placed: 5, solved: true),
         'case.3': _save(all[2], placed: 3),
+        ...playedInvented,
         'lastCase': 3,
       });
       await _shot(tester, dir, '${device.name}-home');

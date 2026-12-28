@@ -52,7 +52,7 @@ const bannerHtml = `<!doctype html><meta charset="utf-8"><style>${fonts}
 </style>
 <div class="text">
   <h1>Sans<br>Alibi</h1>
-  <p>Une maison, une victime, un seul coupable. 30 affaires à résoudre hors ligne, sur Android et iPhone.</p>
+  <p>Une maison, une victime, un seul coupable. 30 affaires, puis d’autres à volonté, sur Android et iPhone.</p>
 </div>
 <img class="phone" style="left: 540px" src="${shot(banner[0])}">
 <img class="phone" style="left: 780px" src="${shot(banner[1])}">
