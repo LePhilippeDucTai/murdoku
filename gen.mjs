@@ -1,10 +1,10 @@
 // Murdoku puzzle generator: builds puzzles with a unique solution and writes puzzles.js.
 // Usage: node gen.mjs [seed]              -> puzzles.js, the 10 puzzles of the web game
 //        node gen.mjs [seed] --app <file> -> the 30 cases of the mobile app, as a JSON file
-//        node gen.mjs [seed] --reclue <file> -> new clues for the cases of an existing file. The
-//          plans and the solutions stay, so that saved games remain valid.
+//        node gen.mjs [seed] --reclue <file> -> new clues for the cases of an existing file that
+//          are not well posed. The plans and the solutions stay, so that saved games remain valid.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { adjObjects, cellInfo, countSolutions, suits, suppositions, testUnary, uselessClues } from './logic.mjs';
+import { adjObjects, cellInfo, countSolutions, suppositions, testUnary, wellPosed } from './logic.mjs';
 
 const reclueAt = process.argv.indexOf('--reclue');
 const reclueFile = reclueAt > 0 ? process.argv[reclueAt + 1] : null;
@@ -180,12 +180,13 @@ function dullness(P, level, clues) {
  * Draws sets of clues where none can be spared and that suit the level, and keeps the best.
  * Returns null when this plan yields none.
  */
-function chooseClues(P, level, tries = 1500, enough = 25) {
+function chooseClues(P, level, tries = 1000, enough = 15) {
   let best = null, found = 0;
   for (let i = 0; i < tries && found < enough; i++) {
     const pool = shuffle(candidateClues(P, level));
-    // Direct clues make the case easier: how many are drawn first varies from one try to the next.
-    const taste = rand() * 2;
+    // Direct clues make the case easier: how early they come varies from one try to the next.
+    // Past the easy level they mostly come late, or nearly every try would be too easy.
+    const taste = level === 'easy' ? rand() * 2 : rand() * 1.5 - 1;
     const rank = new Map(pool.map((cl) => [cl, rand() + (cl.w === 1 ? -taste : 0) + (cl.t === 'notRoom' ? 0.5 : 0)]));
     pool.sort((a, b) => rank.get(a) - rank.get(b));
     let kept = [];
@@ -197,20 +198,18 @@ function chooseClues(P, level, tries = 1500, enough = 25) {
       const without = kept.filter((x) => x !== cl);
       if (countSolutions(P, without) === 1) kept = without;
     }
-    if (!suits(P, kept, level)) continue;
+    if (!wellPosed(P, kept, level)) continue;
     found++;
     const score = dullness(P, level, kept);
     if (!best || score < best.score) best = { score, clues: kept };
   }
-  if (!best) return null;
-  if (uselessClues(P, best.clues).length) throw new Error('a clue can be spared');
-  return best.clues.sort((a, b) => a.p - b.p);
+  return best && best.clues.sort((a, b) => a.p - b.p);
 }
 
 // ---------- build one puzzle ----------
 function publish(P, level, clues) {
   return {
-    level, N: P.N, nClues: clues.length, suppositions: level === 'hard' ? suppositions(P, clues) : 0,
+    level, N: P.N, nClues: clues.length, suppositions: level === 'hard' ? suppositions(P, clues, { victimRule: false }) : 0,
     rooms: P.rooms.map((r) => r.label),
     roomOf: P.room, obj: P.obj,
     people: P.people,
@@ -243,14 +242,15 @@ function build(level, N, k, forcedVictim) {
   }
 }
 
-/** New clues for a published case, on the same plan and with the same solution. */
+/** New clues for a published case that is not well posed, on the same plan and with the same solution. */
 function reclue(z) {
   const P = {
     N: z.N, k: z.rooms.length, room: z.roomOf, obj: z.obj, sol: z.solution, people: z.people,
     victim: z.victim, murderer: z.murderer,
     rooms: z.rooms.map((label) => ({ label, the: ROOM_NAMES.find((r) => r[1] === label)[0] })),
   };
-  const clues = chooseClues(P, z.level);
+  const current = z.clues.map(({ c }) => c);
+  const clues = wellPosed(P, current, z.level) ? current : chooseClues(P, z.level);
   if (!clues) throw new Error(`case ${z.id}: no set of clues suits its level`);
   return publish(P, z.level, clues);
 }

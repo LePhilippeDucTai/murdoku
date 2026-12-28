@@ -326,11 +326,12 @@ class Deduction {
     return next;
   }
 
-  /// Whether exactly one placement obeys [rules].
-  bool hasOneSolution(List<Rule> rules) {
+  /// Whether exactly one placement obeys [rules]. The rule about the victim is left out unless
+  /// asked for: the statements have to be enough by themselves.
+  bool hasOneSolution(List<Rule> rules, {bool victimRule = false}) {
     var found = 0;
     void search(Int64List open) {
-      if (!deduce(rules, open)) return;
+      if (!deduce(rules, open, victimRule: victimRule)) return;
       var person = -1, fewest = plan.cellCount + 1;
       for (var p = 0; p < _n; p++) {
         final cells = _cellsLeft(open, p);
@@ -402,20 +403,33 @@ class Deduction {
     }
   }
 
-  /// What each level asks of the player:
-  /// - easy: each deduction follows from the last, and the rule about the victim only serves to
-  ///   name the murderer;
-  /// - medium: still no supposition, but the easy way is not enough: the player has to use the
-  ///   rule about the victim, or reason on two people at once;
+  /// Whether each of [rules] is needed, even by a player who also uses the rule about the victim.
+  bool allNeeded(List<Rule> rules) => rules.every(
+    (rule) => !hasOneSolution([
+      for (final other in rules)
+        if (other != rule) other,
+    ], victimRule: true),
+  );
+
+  /// What each level asks of the player, from the statements alone:
+  /// - easy: each deduction follows from the last;
+  /// - medium: still no supposition, but the player has to reason on two people at once;
   /// - hard: one to three suppositions, each refuted by direct reasoning;
   /// - expert: the same on a larger plan.
+  ///
+  /// The rule about the victim only serves to name the murderer. A player may still use it as a
+  /// short cut, but it does not bring the case down to the level below.
   bool suits(List<Rule> rules, Level level) {
-    bool easy() =>
-        suppositions(rules, max: 0, pairs: false, victimRule: false) == 0;
+    bool direct({required bool pairs, required bool victimRule}) =>
+        suppositions(rules, max: 0, pairs: pairs, victimRule: victimRule) == 0;
     return switch (level) {
-      Level.easy => easy(),
-      Level.medium => !easy() && suppositions(rules, max: 0) == 0,
-      Level.hard || Level.expert => (suppositions(rules, max: 3) ?? 0) > 0,
+      Level.easy => direct(pairs: false, victimRule: false),
+      Level.medium =>
+        direct(pairs: true, victimRule: false) &&
+            !direct(pairs: false, victimRule: true),
+      Level.hard || Level.expert =>
+        !direct(pairs: true, victimRule: true) &&
+            (suppositions(rules, max: 3, victimRule: false) ?? 0) > 0,
     };
   }
 }

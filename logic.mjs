@@ -160,8 +160,11 @@ export function deduce(P, clues, open, { group = 1, victimRule = true } = {}) {
 const settled = (open) => open.every((l) => l.length === 1);
 const suppose = (open, p, c) => open.map((l, q) => (q === p ? [c] : l));
 
-/** How many solutions the clues leave, up to [limit]. */
-export function countSolutions(P, clues, { limit = 2, victimRule = true } = {}) {
+/**
+ * How many solutions the clues leave, up to [limit]. The rule about the victim is left out unless
+ * asked for: the clues have to be enough by themselves.
+ */
+export function countSolutions(P, clues, { limit = 2, victimRule = false } = {}) {
   let found = 0;
   const search = (open) => {
     if (!deduce(P, clues, open, { victimRule })) return;
@@ -177,8 +180,9 @@ export function countSolutions(P, clues, { limit = 2, victimRule = true } = {}) 
   return found;
 }
 
-/** The clues that could be removed without the solution ceasing to be the only one. */
-export const uselessClues = (P, clues) => clues.filter((cl) => countSolutions(P, clues.filter((x) => x !== cl)) === 1);
+/** The clues that a player who also uses the rule about the victim could do without. */
+export const uselessClues = (P, clues) =>
+  clues.filter((cl) => countSolutions(P, clues.filter((x) => x !== cl), { victimRule: true }) === 1);
 
 /**
  * How many times the player has to say "suppose X stands here" and meet a contradiction by direct
@@ -208,17 +212,22 @@ export function suppositions(P, clues, { max = 9, group = 2, victimRule = true }
 }
 
 /**
- * What each level asks of the player:
- * - easy: each deduction follows from the last, and the rule about the victim only serves to name
- *   the murderer;
- * - medium: still no supposition, but the easy way is not enough: the player has to use the rule
- *   about the victim, or reason on two people at once;
+ * What each level asks of the player, from the clues alone:
+ * - easy: each deduction follows from the last;
+ * - medium: still no supposition, but the player has to reason on two people at once;
  * - hard: one to three suppositions, each refuted by direct reasoning.
+ *
+ * The rule about the victim only serves to name the murderer. A player may still use it as a short
+ * cut, but it does not bring the case down to the level below.
  */
 export function suits(P, clues, level) {
-  const easy = suppositions(P, clues, { max: 0, group: 1, victimRule: false }) === 0;
-  if (level === 'easy') return easy;
-  if (level === 'medium') return !easy && suppositions(P, clues, { max: 0 }) === 0;
-  const s = suppositions(P, clues, { max: 3 });
-  return s >= 1 && s <= 3;
+  const direct = (group, victimRule) => suppositions(P, clues, { max: 0, group, victimRule }) === 0;
+  if (level === 'easy') return direct(1, false);
+  if (level === 'medium') return direct(2, false) && !direct(1, true);
+  const s = suppositions(P, clues, { max: 3, victimRule: false });
+  return s >= 1 && s <= 3 && !direct(2, true);
 }
+
+/** Whether the clues leave a single solution, are all needed, and suit the level. */
+export const wellPosed = (P, clues, level) =>
+  countSolutions(P, clues) === 1 && suits(P, clues, level) && uselessClues(P, clues).length === 0;
