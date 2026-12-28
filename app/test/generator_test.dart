@@ -8,6 +8,7 @@ import 'package:sans_alibi/game/game_controller.dart';
 import 'package:sans_alibi/generator/deduction.dart';
 import 'package:sans_alibi/generator/generator.dart';
 import 'package:sans_alibi/generator/wording.dart';
+import 'package:sans_alibi/model/progress.dart';
 import 'package:sans_alibi/model/puzzle.dart';
 import 'package:sans_alibi/model/rules.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,7 +72,11 @@ void main() {
 
         expect(countSolutions(z), 1);
         for (final (k, clue) in z.clues.indexed) {
-          expect(countSolutions(z, without: k), 2, reason: clue.text);
+          expect(
+            countSolutions(z, without: k, victimRule: true),
+            2,
+            reason: clue.text,
+          );
         }
         expect(
           Deduction(z).suits([for (final c in z.clues) Rule(z, c)], level),
@@ -144,6 +149,39 @@ void main() {
       expect(reopened.nextCase!.id, z.id);
       expect((await reopened.invent(Level.easy)).id, isNot(z.id));
     });
+
+    test(
+      'a case with missing statements gets them, and keeps its progress',
+      () async {
+        final sound = [
+          for (var id = 1001; id < 1004; id++)
+            generator.invent(Level.medium, id: id),
+        ];
+        final z = sound.first.withClues(sound.first.clues.sublist(1));
+        final solved = sound[1].withClues(sound[1].clues.sublist(1));
+        expect(countSolutions(z), 2);
+        prefs.setString('invented', jsonEncode([z, solved, sound[2]]));
+        prefs.setString(
+          'case.${z.id}',
+          (CaseProgress()..positions[0] = z.solution[0]).encode(),
+        );
+        prefs.setString(
+          'case.${solved.id}',
+          (CaseProgress()..solved = true).encode(),
+        );
+
+        Store.mendInvented(prefs);
+        final mended = Store(prefs, puzzles, inventor: inventor);
+        expect(countSolutions(mended.invented.first), 1);
+        expect(mended.invented.first.solution, z.solution);
+        expect(mended.progressOf(mended.invented.first).positions, {
+          0: z.solution[0],
+        });
+        List<String> texts(Puzzle z) => [for (final c in z.clues) c.text];
+        expect(texts(mended.invented[1]), texts(solved), reason: 'is over');
+        expect(texts(mended.invented[2]), texts(sound[2]), reason: 'was sound');
+      },
+    );
 
     test('a case that was never started gives way to the next', () async {
       final unopened = await store.invent(Level.easy);

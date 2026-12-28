@@ -20,8 +20,9 @@ Future<Puzzle> inventInBackground(Level level, int id, Set<String> taken) =>
 
 /// Invents cases: a plan, its furniture, a murder, and just enough clues to solve it.
 ///
-/// Every case has a single solution, none of its clues can be spared, and it asks for the
-/// reasoning of its level (see [Deduction.suits]).
+/// The statements of a case leave a single solution, without counting on the rule about the
+/// victim. None of them can be spared, even by a player who uses that rule. And the case asks for
+/// the reasoning of its level (see [Deduction.suits]).
 class CaseGenerator {
   CaseGenerator(this._random);
 
@@ -108,6 +109,15 @@ class CaseGenerator {
       final clues = plan == null ? null : _chooseClues(plan);
       if (clues != null) return plan!.withClues(clues);
     }
+  }
+
+  /// [z] with statements that leave a single solution. The plan and the solution stay, so what the
+  /// player has already placed remains valid. Returns [z] itself when it is already well posed.
+  Puzzle mend(Puzzle z) {
+    final rules = [for (final clue in z.clues) Rule(z, clue)];
+    if (Deduction(z).hasOneSolution(rules)) return z;
+    final clues = _chooseClues(z) ?? _chooseClues(z, anyLevel: true);
+    return clues == null ? z : z.withClues(clues);
   }
 
   T _pick<T>(List<T> from) => from[_random.nextInt(from.length)];
@@ -275,16 +285,31 @@ class CaseGenerator {
   }
 
   /// Draws sets of clues where none can be spared and that suit the level, and returns the best
-  /// one. Null when the plan yields none.
-  List<Clue>? _chooseClues(Puzzle z) {
+  /// one. Null when the plan yields none: it is given up early when none comes at first.
+  List<Clue>? _chooseClues(Puzzle z, {bool anyLevel = false}) {
     final deduction = Deduction(z);
     final all = _everyClue(z);
     if (!deduction.hasOneSolution(all)) return null;
     List<Rule>? best;
     var lowest = double.infinity;
-    for (var tries = 0, found = 0; tries < 200 && found < 40; tries++) {
+    // Good sets are common at the easy level, and each takes longer to find on a larger plan.
+    final enough = z.level == Level.easy ? 40 : 4;
+    for (
+      var tries = 0, found = 0;
+      tries < (found == 0 ? 80 : 200) && found < enough;
+      tries++
+    ) {
       // Direct clues make the case easier: how early they come varies from one try to the next.
-      final taste = _random.nextDouble() * 2;
+      // Past the easy level they come later, or nearly every try would be too easy. On the
+      // largest plans that is less of a risk, and indirect clues take much longer to weigh.
+      final taste =
+          _random.nextDouble() * 1.5 +
+          switch (z.level) {
+            Level.easy => 0.25,
+            Level.medium => -1,
+            Level.hard => -0.75,
+            Level.expert => -0.25,
+          };
       final rank = {
         for (final rule in all)
           rule:
@@ -318,7 +343,10 @@ class CaseGenerator {
         ];
         if (deduction.hasOneSolution(without)) kept = without;
       }
-      if (!deduction.suits(kept, z.level)) continue;
+      if (!(anyLevel || deduction.suits(kept, z.level)) ||
+          !deduction.allNeeded(kept)) {
+        continue;
+      }
       found++;
       final score = _dullness(z, kept);
       if (score < lowest) {

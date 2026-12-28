@@ -118,7 +118,10 @@ String _save(
     ..hints = 1
     ..checks = 2
     ..solved = solved
-    ..marks = {...marks}
+    ..marks = {
+      for (final c in marks)
+        if (!z.isBlocked(c)) c,
+    }
     ..notes = {...notes}
     ..matchClues(z.clues.map((c) => c.text))
     ..struck = {...struck};

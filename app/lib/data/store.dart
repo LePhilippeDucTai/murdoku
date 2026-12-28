@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +17,7 @@ class Store extends ChangeNotifier {
   static Future<Store> load() async {
     final prefs = await SharedPreferences.getInstance();
     final source = await rootBundle.loadString('assets/puzzles.json');
+    mendInvented(prefs);
     return Store(prefs, Puzzle.listFromJson(source));
   }
 
@@ -45,6 +47,25 @@ class Store extends ChangeNotifier {
       // As for the saves: written by another version, and unreadable.
       return [];
     }
+  }
+
+  /// The first invented cases counted on the rule about the victim to leave a single solution.
+  /// Gives those still to be solved the statements they lacked, once and for all.
+  @visibleForTesting
+  static void mendInvented(SharedPreferences prefs) {
+    if (prefs.getBool('inventedMended') ?? false) return;
+    final cases = _readInvented(prefs);
+    if (cases.isNotEmpty) {
+      final generator = CaseGenerator(Random());
+      final mended = [
+        for (final z in cases)
+          CaseProgress.decode(prefs.getString('case.${z.id}'))?.solved ?? false
+              ? z
+              : generator.mend(z),
+      ];
+      prefs.setString('invented', jsonEncode(mended));
+    }
+    prefs.setBool('inventedMended', true);
   }
 
   bool isInvented(Puzzle z) => z.id >= _firstInvented;

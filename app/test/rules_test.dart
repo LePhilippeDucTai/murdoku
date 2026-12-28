@@ -37,12 +37,19 @@ void main() {
       expect(sharing, [z.murderer]);
     });
 
-    test('case ${z.id}: one solution, and no clue to spare', () {
-      expect(countSolutions(z), 1);
-      for (final (k, clue) in z.clues.indexed) {
-        expect(countSolutions(z, without: k), 2, reason: clue.text);
-      }
-    });
+    test(
+      'case ${z.id}: the clues leave one solution, and none can be spared',
+      () {
+        expect(countSolutions(z), 1);
+        for (final (k, clue) in z.clues.indexed) {
+          expect(
+            countSolutions(z, without: k, victimRule: true),
+            2,
+            reason: clue.text,
+          );
+        }
+      },
+    );
 
     test('case ${z.id}: what a clue shows on the plan includes the truth', () {
       for (final clue in z.clues) {

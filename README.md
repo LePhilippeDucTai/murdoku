@@ -28,7 +28,7 @@ Trois règles suffisent à transformer ces six lignes en certitude :
 1. **Une personne par ligne et par colonne.** Le plan de la maison est une grille ; la victime
    compte comme les autres.
 2. **Les témoignages disent où.** Une pièce, un meuble voisin, un mur, un point cardinal : chaque
-   phrase élimine des cases.
+   phrase élimine des cases. À elles seules, elles ne laissent qu'une façon de placer tout le monde.
 3. **Le coupable n'a pas d'alibi.** Quand tout le monde est placé, la victime partage sa pièce
    avec une seule personne. C'est elle.
 
@@ -58,16 +58,16 @@ laissent passer qu'un :
 
 $$\bigl|\{\sigma \in \mathfrak{S}_N \;:\; \sigma \text{ respecte tous les témoignages}\}\bigr| = 1$$
 
-Aucun témoignage n'est là pour faire nombre : retirez-en un seul, n'importe lequel, et l'affaire
-admet plusieurs solutions. Le générateur garantit ces deux propriétés à la construction, et un
+La règle du coupable n'entre pas en compte : les témoignages suffisent, et elle ne sert qu'à nommer
+l'assassin. Aucun témoignage n'est là pour faire nombre non plus : retirez-en un seul, n'importe
+lequel, et l'affaire admet plusieurs solutions, même pour qui s'aide de cette règle. Le générateur garantit ces deux propriétés à la construction, et un
 second programme, écrit indépendamment, les revérifie par force brute sur les trente affaires.
 
 Le niveau dit quel raisonnement il faut :
 
-- **Facile** : chaque déduction découle de la précédente. La règle de la victime ne sert qu'à
-  nommer le coupable.
-- **Moyen** : cela ne suffit plus. Il faut aussi raisonner sur la pièce de la victime, ou sur deux
-  personnes à la fois.
+- **Facile** : chaque déduction découle de la précédente.
+- **Moyen** : cela ne suffit plus. Il faut aussi raisonner sur deux personnes à la fois : si elles
+  se partagent deux lignes, ces lignes sont fermées aux autres.
 - **Difficile** : par moments, il faut supposer quelqu'un sur une case et constater que cela ne
   tient pas. Une à trois suppositions bien choisies suffisent, jamais l'une dans l'autre.
 
@@ -195,7 +195,7 @@ s'asseoir sur une chaise, s'allonger sur un lit, se tenir sur un tapis.
 
 - **`app/`** : l'application, écrite en [Flutter](https://flutter.dev). Le plan et son mobilier
   sont dessinés à la main dans un `CustomPainter`, les règles vivent à part de l'interface, et
-  142 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
+  143 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
 - **`app/lib/generator/`** : l'inventeur d'affaires de l'application. `deduction.dart` raisonne comme
   un joueur et `generator.dart` s'en sert pour choisir les témoignages.
   `dart run tool/invent.dart 300`, depuis `app/`, en imprime un lot à faire vérifier.
@@ -203,11 +203,11 @@ s'asseoir sur une chaise, s'allonger sur un lit, se tenir sur un tapis.
   les témoignages qui la décrivent, puis retire tous ceux dont on peut se passer sans que la
   solution cesse d'être unique. `node gen.mjs --app app/assets/puzzles.json` réécrit les trente
   affaires de l'application ; avec `--reclue` au lieu de `--app`, il garde les plans et les
-  solutions et ne refait que les témoignages.
+  solutions et ne refait que les témoignages des affaires mal posées.
 - **`logic.mjs`** : le raisonnement d'un joueur, dont le générateur se sert pour mesurer la
   difficulté d'une affaire.
 - **`verify.py`** : le contre-expert. Il ne partage aucune ligne avec le générateur et reprend
-  chaque affaire par force brute : une seule solution, un seul coupable, aucun témoignage en trop.
+  chaque affaire par force brute : une seule solution d'après les témoignages, un seul coupable, aucun témoignage en trop.
 - **`.github/workflows/app.yml`** : l'intégration continue. À chaque modification, elle analyse
   et teste l'application, puis la compile pour Android et pour iOS sur les machines de GitHub,
   gratuites pour un dépôt public.

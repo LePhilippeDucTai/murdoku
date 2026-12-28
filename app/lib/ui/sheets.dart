@@ -126,7 +126,7 @@ class _Rules extends StatelessWidget {
         rule(
           MiniPlan(_example, highlighted: const {2, 5, 8}, spotlight: true),
           'Les témoignages disent où',
-          'Touchez-en un\u00a0: les cases qu’il autorise s’éclairent. Barrez-le une fois exploité.',
+          'Ils suffisent\u00a0: une seule façon de placer tout le monde les respecte tous. Touchez-en un\u00a0: les cases qu’il autorise s’éclairent. Barrez-le une fois exploité.',
         ),
         rule(
           MiniPlan(
