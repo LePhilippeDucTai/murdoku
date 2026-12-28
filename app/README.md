@@ -49,8 +49,10 @@ builds it twice and keeps the results as downloadable artifacts of the run:
 A third artifact, `xcode-archive`, is the unsigned Xcode archive that the TestFlight job signs.
 
 Pushing a tag such as `v1.2.0` does the same with `1.2.0` as the app's version, then attaches
-both files to the GitHub release of that tag, creating it if needed. Outside a tag the version
-in the file names is `dev`.
+both files to the GitHub release of that tag, creating it if needed. Every other build
+gets a version of its own too: the major and minor numbers of the latest release, then the number
+of the run (`1.2.57`). Raise the minor number for each release, so that it stays above the builds
+before it.
 
 The repository is public, so these runs are free. An iPhone refuses an app that is not signed:
 the `.ipa` has to be signed before it can be installed. A free Apple ID can sign it for your own
