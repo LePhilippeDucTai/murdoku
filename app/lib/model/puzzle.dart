@@ -3,7 +3,8 @@ import 'dart:convert';
 enum Level {
   easy('Facile'),
   medium('Moyen'),
-  hard('Difficile');
+  hard('Difficile'),
+  expert('Expert');
 
   const Level(this.label);
   final String label;

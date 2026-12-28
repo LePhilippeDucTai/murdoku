@@ -2,7 +2,8 @@
 
 The mobile game: a Flutter app for Android and iOS (it also runs on the Linux desktop, which is
 handy for development). Thirty cases, ten per level, and as many more as the player wants,
-invented on the device. All have a single solution and no clue to spare.
+invented on the device, up to 10×10 at the expert level that only invented cases have. All have a
+single solution and no clue to spare.
 
 ## Playing
 

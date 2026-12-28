@@ -13,7 +13,7 @@ void main() {
 
   test('the app ships thirty cases, ten per level', () {
     expect(puzzles, hasLength(30));
-    for (final level in Level.values) {
+    for (final level in [Level.easy, Level.medium, Level.hard]) {
       expect(puzzles.where((z) => z.level == level), hasLength(10));
     }
     expect(

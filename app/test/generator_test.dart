@@ -42,7 +42,8 @@ void main() {
     for (final z in puzzles) {
       final deduction = Deduction(z);
       final rules = [for (final c in z.clues) Rule(z, c)];
-      for (final level in Level.values) {
+      // Expert asks for the same reasoning as hard: only the plan is larger.
+      for (final level in [Level.easy, Level.medium, Level.hard]) {
         expect(
           deduction.suits(rules, level),
           level == z.level,
@@ -58,6 +59,7 @@ void main() {
       for (var i = 0; i < 12; i++) {
         final z = generator.invent(level, id: i);
         expect(z.level, level);
+        expect(z.n > 8, level == Level.expert);
         expect(
           isSolution(z, {for (var p = 0; p < z.n; p++) p: z.solution[p]}),
           isTrue,

@@ -16,19 +16,24 @@ void main(List<String> args) {
     Random(args.length > 1 ? int.parse(args[1]) : null),
   );
   final times = {for (final level in Level.values) level: <int>[]};
+  final sizes = <int, List<int>>{};
   final cases = <Puzzle>[];
   for (var i = 0; i < count; i++) {
     final level = Level.values[i % Level.values.length];
     final watch = Stopwatch()..start();
     cases.add(generator.invent(level, id: i + 1));
     times[level]!.add(watch.elapsedMilliseconds);
+    (sizes[cases.last.n] ??= []).add(watch.elapsedMilliseconds);
   }
   stdout.writeln(jsonEncode(cases));
-  for (final MapEntry(key: level, value: ms) in times.entries) {
+  for (final MapEntry(key: label, value: ms) in {
+    for (final e in times.entries) e.key.label: e.value,
+    for (final e in sizes.entries) '${e.key}x${e.key}': e.value,
+  }.entries) {
     if (ms.isEmpty) continue;
     ms.sort();
     stderr.writeln(
-      '${level.label}: median ${ms[ms.length ~/ 2]} ms, longest ${ms.last} ms',
+      '$label: median ${ms[ms.length ~/ 2]} ms, longest ${ms.last} ms',
     );
   }
 }

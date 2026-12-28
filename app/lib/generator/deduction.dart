@@ -1,20 +1,31 @@
+import 'dart:typed_data';
+
 import '../model/puzzle.dart';
 import '../model/rules.dart';
 
-/// A clue with the cells it leaves to its person, ready for [Deduction]. The cells say nothing
-/// for a clue that depends on where the others are.
+/// A clue with the cells it leaves to its person, ready for [Deduction]. Null for a clue that
+/// depends on where the others are.
 class Rule {
   Rule(Puzzle plan, this.clue)
     : cells = clue.q == null && clue.type != ClueType.alone
-          ? maskOf(cellsAllowedBy(plan, clue, const {})!)
-          : -1;
+          ? cellSet(plan, cellsAllowedBy(plan, clue, const {})!)
+          : null;
 
   final Clue clue;
-  final int cells;
+  final Int64List? cells;
 }
 
-/// A set of cells as the bits of an integer: a plan has 64 cells at most.
-int maskOf(Iterable<int> cells) => cells.fold(0, (m, c) => m | 1 << c);
+/// The integers it takes to give one bit to each cell of [plan].
+int _wordsFor(Puzzle plan) => (plan.cellCount + 63) >> 6;
+
+/// A set of cells of [plan], as bits.
+Int64List cellSet(Puzzle plan, Iterable<int> cells) {
+  final set = Int64List(_wordsFor(plan));
+  for (final c in cells) {
+    set[c >> 6] |= 1 << (c & 63);
+  }
+  return set;
+}
 
 int _count(int m) {
   var n = 0;
@@ -31,11 +42,13 @@ int _indexOf(int bit) => bit < 0 ? 63 : bit.bitLength - 1;
 /// solution and how hard it is to find. The clues of the plan itself are ignored: every method
 /// takes the ones to reason with.
 ///
-/// Where people may still stand is a list with one set of cells per person.
+/// Where people may still stand is one list, `open`: the set of cells of the first person, then
+/// that of the second, and so on, each on [_words] integers.
 class Deduction {
   Deduction(this.plan)
     : _n = plan.n,
-      _free = maskOf([
+      _words = _wordsFor(plan),
+      _free = cellSet(plan, [
         for (var c = 0; c < plan.cellCount; c++)
           if (!plan.isBlocked(c)) c,
       ]),
@@ -43,7 +56,7 @@ class Deduction {
         for (final lineOf in [plan.rowOf, plan.colOf])
           [
             for (var i = 0; i < plan.n; i++)
-              maskOf([
+              cellSet(plan, [
                 for (var c = 0; c < plan.cellCount; c++)
                   if (lineOf(c) == i) c,
               ]),
@@ -51,15 +64,16 @@ class Deduction {
       ],
       _rooms = [
         for (var r = 0; r < plan.rooms.length; r++)
-          maskOf([
+          cellSet(plan, [
             for (var c = 0; c < plan.cellCount; c++)
               if (plan.roomOf[c] == r) c,
           ]),
-      ] {
+      ],
+      _linesOf = List.filled(plan.n, 0) {
     for (final type in _between) {
-      List<int> partners(bool Function(int a, int b) test) => [
+      List<Int64List> partners(bool Function(int a, int b) test) => [
         for (var a = 0; a < plan.cellCount; a++)
-          maskOf([
+          cellSet(plan, [
             for (var b = 0; b < plan.cellCount; b++)
               if (plan.rowOf(a) != plan.rowOf(b) &&
                   plan.colOf(a) != plan.colOf(b) &&
@@ -84,30 +98,77 @@ class Deduction {
 
   final Puzzle plan;
   final int _n;
-  final int _free;
+  final int _words;
+  final Int64List _free;
 
   /// The cells of each row, then of each column.
-  final List<List<int>> _lines;
-  final List<int> _rooms;
+  final List<List<Int64List>> _lines;
+  final List<Int64List> _rooms;
 
   /// For each clue between two people: the cells that suit the second person for each cell of
   /// the first, then the other way round.
-  final Map<ClueType, (List<int>, List<int>)> _partners = {};
+  final Map<ClueType, (List<Int64List>, List<Int64List>)> _partners = {};
 
-  List<int> _start(List<Rule> rules) {
-    final open = List.filled(_n, _free);
-    for (final rule in rules) {
-      open[rule.clue.p] &= rule.cells;
+  /// The rows, or the columns, that each person can reach, as bits. Only used by [_settle].
+  final List<int> _linesOf;
+
+  /// Whether the current round of [deduce] has excluded a cell.
+  bool _moved = false;
+
+  Int64List _start(List<Rule> rules) {
+    final open = Int64List(_n * _words);
+    for (var p = 0; p < _n; p++) {
+      open.setAll(p * _words, _free);
+    }
+    for (final Rule(:clue, :cells) in rules) {
+      if (cells == null) continue;
+      for (var w = 0; w < _words; w++) {
+        open[clue.p * _words + w] &= cells[w];
+      }
     }
     return open;
   }
 
-  /// The room someone must be in, or -1 while several are possible.
-  int _roomFor(int cells) {
-    for (var r = 0; r < _rooms.length; r++) {
-      if (cells & _rooms[r] != 0) return cells & ~_rooms[r] == 0 ? r : -1;
+  /// Excludes from the cells of [p] those that are in [cells], or with [within] those that are
+  /// not. Returns false when none is left.
+  bool _exclude(Int64List open, int p, Int64List cells, {bool within = false}) {
+    var some = 0;
+    for (var w = 0; w < _words; w++) {
+      final i = p * _words + w;
+      final left = open[i] & (within ? cells[w] : ~cells[w]);
+      if (left != open[i]) {
+        open[i] = left;
+        _moved = true;
+      }
+      some |= left;
     }
-    return -1;
+    return some != 0;
+  }
+
+  bool _touches(Int64List open, int p, Int64List cells) {
+    for (var w = 0; w < _words; w++) {
+      if (open[p * _words + w] & cells[w] != 0) return true;
+    }
+    return false;
+  }
+
+  int _cellsLeft(Int64List open, int p) {
+    var count = 0;
+    for (var w = 0; w < _words; w++) {
+      count += _count(open[p * _words + w]);
+    }
+    return count;
+  }
+
+  /// The room someone must be in, or -1 while several are possible.
+  int _roomFor(Int64List open, int p) {
+    var room = -1;
+    for (var r = 0; r < _rooms.length; r++) {
+      if (!_touches(open, p, _rooms[r])) continue;
+      if (room >= 0) return -1;
+      room = r;
+    }
+    return room;
   }
 
   /// Takes out of [open] every cell that direct reasoning excludes, until nothing moves. Returns
@@ -120,135 +181,159 @@ class Deduction {
   /// - with [victimRule], the victim shares the room with exactly one person.
   bool deduce(
     List<Rule> rules,
-    List<int> open, {
+    Int64List open, {
     bool pairs = false,
     bool victimRule = true,
   }) {
-    var moved = true;
-    bool keep(int p, int cells) {
-      final left = open[p] & cells;
-      if (left != open[p]) {
-        open[p] = left;
-        moved = true;
-      }
-      return left != 0;
-    }
-
-    if (open.contains(0)) return false;
-    while (moved) {
-      moved = false;
-      for (final lines in _lines) {
-        // Closes the lines of a group to the others when it needs all of them, and keeps on a
-        // group of lines the people without whom they would stay empty.
-        bool settle(int group, int size) {
-          var cells = 0, reach = 0, who = 0, own = 0;
-          for (var i = 0; i < _n; i++) {
-            if (group & 1 << i == 0) continue;
-            cells |= open[i];
-            own |= lines[i];
-          }
-          var closed = 0;
-          for (var i = 0; i < _n; i++) {
-            if (cells & lines[i] != 0) {
-              reach++;
-              closed |= lines[i];
-            }
-            if (open[i] & own != 0) who++;
-          }
-          if (reach < size || who < size) return false;
-          if (reach == size) {
-            for (var q = 0; q < _n; q++) {
-              if (group & 1 << q == 0 && !keep(q, ~closed)) return false;
-            }
-          }
-          if (who == size) {
-            for (var q = 0; q < _n; q++) {
-              if (open[q] & own != 0 && !keep(q, own)) return false;
-            }
-          }
-          return true;
-        }
-
-        for (var a = 0; a < _n; a++) {
-          if (!settle(1 << a, 1)) return false;
-        }
-        if (!pairs) continue;
-        for (var a = 0; a < _n; a++) {
-          for (var b = a + 1; b < _n; b++) {
-            if (!settle(1 << a | 1 << b, 2)) return false;
-          }
-        }
-      }
+    do {
+      _moved = false;
+      if (!_settleLines(open, pairs: pairs)) return false;
       for (final Rule(:clue) in rules) {
         final q = clue.q;
         if (q != null) {
           final (from, to) = _partners[clue.type]!;
-          if (!keep(clue.p, _suiting(open[clue.p], from, open[q])) ||
-              !keep(q, _suiting(open[q], to, open[clue.p]))) {
+          if (!_match(open, clue.p, from, q) || !_match(open, q, to, clue.p)) {
             return false;
           }
         } else if (clue.type == ClueType.alone) {
           for (var other = 0; other < _n; other++) {
             if (other == clue.p) continue;
-            final theirs = _roomFor(open[other]);
-            if (theirs >= 0 && !keep(clue.p, ~_rooms[theirs])) return false;
-            final mine = _roomFor(open[clue.p]);
-            if (mine >= 0 && !keep(other, ~_rooms[mine])) return false;
+            final theirs = _roomFor(open, other);
+            if (theirs >= 0 && !_exclude(open, clue.p, _rooms[theirs])) {
+              return false;
+            }
+            final mine = _roomFor(open, clue.p);
+            if (mine >= 0 && !_exclude(open, other, _rooms[mine])) return false;
           }
         }
       }
-      if (victimRule && !_shareWithVictim(open, keep)) return false;
+      if (victimRule && !_shareWithVictim(open)) return false;
+    } while (_moved);
+    return true;
+  }
+
+  bool _settleLines(Int64List open, {required bool pairs}) {
+    for (final lines in _lines) {
+      for (var p = 0; p < _n; p++) {
+        var reached = 0;
+        for (var i = 0; i < _n; i++) {
+          if (_touches(open, p, lines[i])) reached |= 1 << i;
+        }
+        if (reached == 0) return false;
+        _linesOf[p] = reached;
+      }
+      for (var a = 0; a < _n; a++) {
+        if (!_settle(open, lines, 1 << a, 1)) return false;
+      }
+      if (!pairs) continue;
+      for (var a = 0; a < _n; a++) {
+        for (var b = a + 1; b < _n; b++) {
+          if (!_settle(open, lines, 1 << a | 1 << b, 2)) return false;
+        }
+      }
     }
     return true;
   }
 
-  /// The cells of [cells] from which at least one of [others] suits.
-  int _suiting(int cells, List<int> partners, int others) {
-    var kept = 0;
-    for (var left = cells; left != 0; left &= left - 1) {
-      final bit = left & -left;
-      if (partners[_indexOf(bit)] & others != 0) kept |= bit;
+  /// Reads [group] as [size] people, then as as many lines. People who have no more lines than
+  /// they are close them to the others; lines that no more people can reach hold those people.
+  bool _settle(Int64List open, List<Int64List> lines, int group, int size) {
+    bool keep(int p, int kept) {
+      final lost = _linesOf[p] & ~kept;
+      if (lost == 0) return true;
+      _linesOf[p] &= kept;
+      for (var i = 0; i < _n; i++) {
+        if (lost & 1 << i != 0) _exclude(open, p, lines[i]);
+      }
+      return _linesOf[p] != 0;
     }
-    return kept;
+
+    var reached = 0, visitors = 0;
+    for (var p = 0; p < _n; p++) {
+      if (group & 1 << p != 0) reached |= _linesOf[p];
+      if (_linesOf[p] & group != 0) visitors |= 1 << p;
+    }
+    final reach = _count(reached), who = _count(visitors);
+    if (reach < size || who < size) return false;
+    for (var p = 0; p < _n; p++) {
+      if (reach == size && group & 1 << p == 0 && !keep(p, ~reached)) {
+        return false;
+      }
+      if (who == size && visitors & 1 << p != 0 && !keep(p, group)) {
+        return false;
+      }
+    }
+    return true;
   }
 
-  bool _shareWithVictim(List<int> open, bool Function(int, int) keep) {
+  /// Excludes the cells of [p] from which none of those of [q] suits.
+  bool _match(Int64List open, int p, List<Int64List> partners, int q) {
+    var some = 0;
+    for (var w = 0; w < _words; w++) {
+      final i = p * _words + w;
+      var kept = 0;
+      for (var left = open[i]; left != 0; left &= left - 1) {
+        final bit = left & -left;
+        if (_touches(open, q, partners[w << 6 | _indexOf(bit)])) kept |= bit;
+      }
+      if (kept != open[i]) {
+        open[i] = kept;
+        _moved = true;
+      }
+      some |= kept;
+    }
+    return some != 0;
+  }
+
+  bool _shareWithVictim(Int64List open) {
     final victim = plan.victim;
     final sure = List.filled(_rooms.length, 0);
     final maybe = List.filled(_rooms.length, 0);
     for (var q = 0; q < _n; q++) {
       if (q == victim) continue;
-      final room = _roomFor(open[q]);
+      final room = _roomFor(open, q);
       if (room >= 0) sure[room]++;
       for (var r = 0; r < _rooms.length; r++) {
-        if (open[q] & _rooms[r] != 0) maybe[r]++;
+        if (_touches(open, q, _rooms[r])) maybe[r]++;
       }
     }
-    var possible = 0;
     for (var r = 0; r < _rooms.length; r++) {
-      if (sure[r] <= 1 && maybe[r] >= 1) possible |= _rooms[r];
+      if ((sure[r] > 1 || maybe[r] == 0) &&
+          !_exclude(open, victim, _rooms[r])) {
+        return false;
+      }
     }
-    if (!keep(victim, possible)) return false;
-    final r = _roomFor(open[victim]);
+    final r = _roomFor(open, victim);
     if (r < 0 || (sure[r] != 1 && maybe[r] != 1)) return true;
     for (var q = 0; q < _n; q++) {
-      if (q == victim || open[q] & _rooms[r] == 0 || _roomFor(open[q]) == r) {
+      if (q == victim ||
+          !_touches(open, q, _rooms[r]) ||
+          _roomFor(open, q) == r) {
         continue;
       }
       // The place is taken, or this is the only person left to take it.
-      if (!keep(q, sure[r] == 0 ? _rooms[r] : ~_rooms[r])) return false;
+      if (!_exclude(open, q, _rooms[r], within: sure[r] == 0)) return false;
     }
     return true;
+  }
+
+  /// [open], with [p] on a cell given by its integer and its bit there.
+  Int64List _suppose(Int64List open, int p, int word, int bit) {
+    final next = Int64List.fromList(open);
+    for (var w = 0; w < _words; w++) {
+      next[p * _words + w] = w == word ? bit : 0;
+    }
+    return next;
   }
 
   /// Whether exactly one placement obeys [rules].
   bool hasOneSolution(List<Rule> rules) {
     var found = 0;
-    void search(List<int> open) {
+    void search(Int64List open) {
       if (!deduce(rules, open)) return;
-      var person = -1, fewest = 65;
+      var person = -1, fewest = plan.cellCount + 1;
       for (var p = 0; p < _n; p++) {
-        final cells = _count(open[p]);
+        final cells = _cellsLeft(open, p);
         if (cells > 1 && cells < fewest) {
           person = p;
           fewest = cells;
@@ -258,8 +343,11 @@ class Deduction {
         found++;
         return;
       }
-      for (var left = open[person]; left != 0 && found < 2; left &= left - 1) {
-        search([...open]..[person] = left & -left);
+      for (var w = 0; w < _words; w++) {
+        var left = open[person * _words + w];
+        for (; left != 0 && found < 2; left &= left - 1) {
+          search(_suppose(open, person, w, left & -left));
+        }
       }
     }
 
@@ -279,25 +367,33 @@ class Deduction {
     var open = _start(rules);
     if (!deduce(rules, open, pairs: pairs, victimRule: victimRule)) return null;
     for (var made = 0; ; made++) {
-      if (open.every((cells) => cells & (cells - 1) == 0)) return made;
+      final left = [for (var p = 0; p < _n; p++) _cellsLeft(open, p)];
+      if (left.every((cells) => cells == 1)) return made;
       if (made == max) return null;
-      List<int>? best;
+      Int64List? best;
       var fewest = 0;
       for (var p = 0; p < _n; p++) {
-        if (open[p] & (open[p] - 1) == 0) continue;
-        for (var left = open[p]; left != 0; left &= left - 1) {
-          final cell = left & -left;
-          if (deduce(rules, [...open]..[p] = cell, victimRule: victimRule)) {
-            continue;
-          }
-          final next = [...open]..[p] = open[p] & ~cell;
-          if (!deduce(rules, next, pairs: pairs, victimRule: victimRule)) {
-            return null;
-          }
-          final total = next.fold(0, (sum, cells) => sum + _count(cells));
-          if (best == null || total < fewest) {
-            best = next;
-            fewest = total;
+        if (left[p] == 1) continue;
+        for (var w = 0; w < _words; w++) {
+          for (var m = open[p * _words + w]; m != 0; m &= m - 1) {
+            final cell = m & -m;
+            if (deduce(
+              rules,
+              _suppose(open, p, w, cell),
+              victimRule: victimRule,
+            )) {
+              continue;
+            }
+            final next = Int64List.fromList(open);
+            next[p * _words + w] &= ~cell;
+            if (!deduce(rules, next, pairs: pairs, victimRule: victimRule)) {
+              return null;
+            }
+            final total = next.fold(0, (sum, cells) => sum + _count(cells));
+            if (best == null || total < fewest) {
+              best = next;
+              fewest = total;
+            }
           }
         }
       }
@@ -311,14 +407,15 @@ class Deduction {
   ///   name the murderer;
   /// - medium: still no supposition, but the easy way is not enough: the player has to use the
   ///   rule about the victim, or reason on two people at once;
-  /// - hard: one to three suppositions, each refuted by direct reasoning.
+  /// - hard: one to three suppositions, each refuted by direct reasoning;
+  /// - expert: the same on a larger plan.
   bool suits(List<Rule> rules, Level level) {
     bool easy() =>
         suppositions(rules, max: 0, pairs: false, victimRule: false) == 0;
     return switch (level) {
       Level.easy => easy(),
       Level.medium => !easy() && suppositions(rules, max: 0) == 0,
-      Level.hard => (suppositions(rules, max: 3) ?? 0) > 0,
+      Level.hard || Level.expert => (suppositions(rules, max: 3) ?? 0) > 0,
     };
   }
 }

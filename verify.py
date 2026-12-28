@@ -19,20 +19,36 @@ def solutions(pz, without=None):
     edge = lambda cell: rc(cell)[0] in (0, n-1) or rc(cell)[1] in (0, n-1)
     out = []
     pos = [None] * n
+    # Cells each person may take by the clues about them alone. Whoever has the fewest goes first,
+    # which only changes the time it takes.
+    def allowed(p):
+        mine = [cl for cl in clues if cl["p"] == p and cl.get("q") is None and cl["t"] != "alone"]
+        cells = []
+        for cell in range(n * n):
+            pos[p] = cell
+            if obj[cell] not in BLOCKED and ok(pz, pos, mine, rc, adj_objs, edge, room, obj, final=False):
+                cells.append(cell)
+        pos[p] = None
+        return cells
+    cells = [allowed(p) for p in range(n)]
+    order = sorted(range(n), key=lambda p: len(cells[p]))
+    rank = {p: i for i, p in enumerate(order)}
+    pairs = [[cl for cl in clues if cl.get("q") is not None and max(rank[cl["p"]], rank[cl["q"]]) == i]
+             for i in range(n)]
     def rec(i, rows, cols):
         if len(out) > 1: return
         if i == n:
             if ok(pz, pos, clues, rc, adj_objs, edge, room, obj): out.append(pos[:])
             return
-        for cell in range(n * n):
+        p = order[i]
+        for cell in cells[p]:
             r, c = rc(cell)
-            if r in rows or c in cols or obj[cell] in BLOCKED: continue
-            pos[i] = cell
-            # prune with clues whose people are all placed (alone/victim rule only at the end)
-            part = [cl for cl in clues if cl["t"] != "alone" and max(cl["p"], cl.get("q") or 0) <= i]
-            if ok(pz, pos, part, rc, adj_objs, edge, room, obj, final=False):
+            if r in rows or c in cols: continue
+            pos[p] = cell
+            # prune with the clues about two people both placed (alone/victim rule only at the end)
+            if ok(pz, pos, pairs[i], rc, adj_objs, edge, room, obj, final=False):
                 rec(i + 1, rows | {r}, cols | {c})
-        pos[i] = None
+        pos[p] = None
     rec(0, frozenset(), frozenset())
     return out
 

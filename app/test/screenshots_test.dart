@@ -153,7 +153,7 @@ void main() {
   // A few invented cases, always the same: two solved and one in progress.
   final generator = CaseGenerator(Random(4));
   final invented = [
-    for (final (i, level) in [Level.hard, Level.medium, Level.medium].indexed)
+    for (final (i, level) in [Level.expert, Level.medium, Level.medium].indexed)
       generator.invent(level, id: 1003 - i),
   ];
   final playedInvented = {
@@ -162,6 +162,26 @@ void main() {
     for (final (i, z) in invented.indexed)
       'case.${z.id}': _save(z, placed: i == 0 ? 2 : z.n, solved: i > 0),
   };
+
+  // The largest plan there is.
+  final largest = Iterable.generate(
+    100,
+    (_) => generator.invent(Level.expert, id: 1004),
+  ).firstWhere((z) => z.n == 10);
+  for (final device in [pixel, small]) {
+    testWidgets('expert, ${device.name}', (tester) async {
+      await _start(tester, device, {
+        'seenRules': true,
+        'invented': jsonEncode([largest]),
+        'case.${largest.id}': _save(largest, placed: 4),
+        'lastCase': largest.id,
+      });
+      await tester.tap(find.text('Reprendre'));
+      await tester.pumpAndSettle();
+      await _shot(tester, dir, '${device.name}-expert');
+      await _end(tester);
+    });
+  }
 
   for (final device in [pixel, small]) {
     testWidgets('home, ${device.name}', (tester) async {

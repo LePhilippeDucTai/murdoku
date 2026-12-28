@@ -37,6 +37,7 @@ abstract final class Palette {
     Color(0xFF00767F),
     Color(0xFFB84A12),
     Color(0xFF46546A),
+    Color(0xFF5E3A2C),
   ];
 
   static Color person(Person p) =>
