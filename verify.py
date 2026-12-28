@@ -1,14 +1,16 @@
 """Independent brute-force check: every puzzle in puzzles.js (or in the file given as argument,
-such as the app's puzzles.json) has exactly one solution, equal to the stored one, and the murderer
-is the only other person in the victim's room."""
+such as the app's puzzles.json) has exactly one solution, equal to the stored one, the murderer is
+the only other person in the victim's room, and no clue can be removed: without any one of them there
+would be several solutions."""
 import itertools, json, pathlib, sys
 
 BLOCKED = {"table", "plante", "etagere", "piano"}
 src = (pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).with_name("puzzles.js")).read_text()
 puzzles = json.loads(src[src.index("["): src.rindex("]") + 1])
 
-def solutions(pz):
-    n = pz["N"]; room = pz["roomOf"]; obj = pz["obj"]; clues = [c["c"] for c in pz["clues"]]
+def solutions(pz, without=None):
+    n = pz["N"]; room = pz["roomOf"]; obj = pz["obj"]
+    clues = [c["c"] for i, c in enumerate(pz["clues"]) if i != without]
     rc = lambda cell: divmod(cell, n)
     def adj_objs(cell):
         r, c = rc(cell)
@@ -58,7 +60,8 @@ for pz in puzzles:
     sols = solutions(pz)
     vr = pz["roomOf"][pz["solution"][pz["victim"]]]
     others = [i for i, c in enumerate(pz["solution"]) if pz["roomOf"][c] == vr and i != pz["victim"]]
-    good = len(sols) == 1 and sols[0] == pz["solution"] and others == [pz["murderer"]]
+    useless = [c["text"] for i, c in enumerate(pz["clues"]) if len(solutions(pz, without=i)) == 1]
+    good = not useless and len(sols) == 1 and sols[0] == pz["solution"] and others == [pz["murderer"]]
     bad += not good
-    print(f"#{pz['id']} {pz['level']:6} {pz['N']}x{pz['N']} solutions={len(sols)} {'OK' if good else 'FAIL'}")
+    print(f"#{pz['id']} {pz['level']:6} {pz['N']}x{pz['N']} solutions={len(sols)} clues={len(pz['clues'])} useless={useless} {'OK' if good else 'FAIL'}")
 sys.exit(1 if bad else 0)

@@ -12,6 +12,7 @@ class CaseProgress {
       }
       ..marks = {...(j['marks'] as List).cast<int>()}
       ..struck = {...(j['struck'] as List).cast<int>()}
+      ..wording = j['wording'] as String?
       ..solved = j['solved'] as bool
       ..seconds = j['seconds'] as int
       ..hints = j['hints'] as int
@@ -35,8 +36,11 @@ class CaseProgress {
   /// Cells crossed out by the player.
   Set<int> marks = {};
 
-  /// Clues the player has struck through.
+  /// Clues the player has struck through, by their rank in the case.
   Set<int> struck = {};
+
+  /// The clues [struck] refers to. See [matchClues].
+  String? wording;
   bool solved = false;
   int seconds = 0;
   int hints = 0;
@@ -47,6 +51,14 @@ class CaseProgress {
 
   bool get started =>
       positions.isNotEmpty || marks.isNotEmpty || struck.isNotEmpty || solved;
+
+  /// Forgets the struck clues when the case has been given new ones since the save: their ranks
+  /// would point at other sentences. The board itself stays valid.
+  void matchClues(Iterable<String> texts) {
+    final current = texts.join('\n');
+    if (wording != current) struck = {};
+    wording = current;
+  }
 
   static const _historyLimit = 60;
 
@@ -75,6 +87,7 @@ class CaseProgress {
     'pos': _positionsJson(),
     'marks': marks.toList(),
     'struck': struck.toList(),
+    'wording': wording,
     'solved': solved,
     'seconds': seconds,
     'hints': hints,

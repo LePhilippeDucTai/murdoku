@@ -21,7 +21,9 @@ class Store extends ChangeNotifier {
 
   CaseProgress progressOf(Puzzle z) {
     return _cache[z.id] ??=
-        CaseProgress.decode(_prefs.getString('case.${z.id}')) ?? CaseProgress();
+        (CaseProgress.decode(_prefs.getString('case.${z.id}')) ??
+              CaseProgress())
+          ..matchClues(z.clues.map((c) => c.text));
   }
 
   /// Writes the save of [z]. [quiet] skips telling the listeners, for changes that only matter
@@ -32,7 +34,7 @@ class Store extends ChangeNotifier {
   }
 
   void resetProgress(Puzzle z) {
-    _cache[z.id] = CaseProgress();
+    _cache.remove(z.id);
     _prefs.remove('case.${z.id}');
     notifyListeners();
   }

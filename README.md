@@ -15,14 +15,14 @@ Android et iPhone : on ne devine rien, on déduit tout. Trente affaires, de la m
 ## L'enquête
 
 Victor Delacour est mort. Quatre personnes se trouvaient dans la maison : Agathe, Basile, Capucine
-et Désiré. Personne n'a rien vu, mais chacun a laissé une trace, et le dossier tient en sept
+et Désiré. Personne n'a rien vu, mais chacun a laissé une trace, et le dossier tient en six
 lignes :
 
-> Agathe est dans la cave. · Basile est dans la véranda. · Victor Delacour est juste à côté d'un
-> lit. · Capucine est dans la cuisine. · Capucine n'est sur aucun meuble. · Capucine se trouve sur
-> la ligne 4. · Désiré se trouve sur la ligne 5.
+> Agathe se trouve dans la colonne E. · Basile se trouve sur la ligne 2. · Victor Delacour est juste
+> à côté d'un lit. · Capucine est dans la cuisine. · Désiré se trouve dans la colonne A. · Désiré
+> est juste à côté d'une plante.
 
-Trois règles suffisent à transformer ces sept lignes en certitude :
+Trois règles suffisent à transformer ces six lignes en certitude :
 
 1. **Une personne par ligne et par colonne.** Le plan de la maison est une grille ; la victime
    compte comme les autres.
@@ -36,15 +36,14 @@ Trois règles suffisent à transformer ces sept lignes en certitude :
 
 <br>
 
-- **Capucine** est dans la cuisine, sur la ligne 4, et sur aucun meuble : il ne lui reste que
-  C4 ou D4. Avec **Désiré** sur la ligne 5, les lignes 4 et 5 sont prises.
-- Agathe, Basile et Victor se partagent donc les lignes 1 à 3. **Victor** touche le lit (E3) : il
-  est en E2 ou en D3. **Basile**, dans la véranda, est en B2 ou en C3. Ces deux-là occupent les
-  lignes 2 et 3, ce qui envoie **Agathe** sur la ligne 1 de la cave : C1, D1 ou E1.
-- Supposons Victor en E2. Basile prend alors la ligne 3, donc C3, et Capucine doit quitter la
-  colonne C pour D4. Les colonnes C, D et E sont prises : Agathe n'a plus de case. Contradiction.
-- Donc **Victor est en D3** et **Basile en B2**. Capucine glisse en C4, Agathe n'a plus que E1,
-  et Désiré hérite de la seule colonne libre : A5.
+- **Désiré** est dans la colonne A et touche la plante (B5) : il est en A5.
+- **Victor** touche le lit (E3) : il est en E2, en D3 ou en E4. Mais la colonne E est celle
+  d'Agathe. Il est donc en D3.
+- **Capucine** est dans la cuisine, qui n'occupe que les lignes 4 et 5. Désiré tient la ligne 5 :
+  elle est sur la ligne 4. Les colonnes A, D et E sont prises, et B4 est dans la véranda : il ne
+  reste que C4.
+- Restent les lignes 1 et 2. **Basile** est sur la ligne 2, dans la seule colonne libre : B2.
+  **Agathe** a donc la ligne 1, colonne E : E1.
 - Victor est dans la cave. Qui d'autre s'y trouve ? **Agathe**, et elle seule.
 
 </details>
@@ -57,9 +56,18 @@ sur cet ensemble, et une affaire n'est publiée que si les filtres n'en laissent
 
 $$\bigl|\{\sigma \in \mathfrak{S}_N \;:\; \sigma \text{ respecte tous les témoignages}\}\bigr| = 1$$
 
-Le générateur le garantit à la construction, et un second programme, écrit indépendamment, le
-revérifie par force brute sur les trente affaires. Il y a donc toujours un chemin logique
-jusqu'au coupable.
+Aucun témoignage n'est là pour faire nombre : retirez-en un seul, n'importe lequel, et l'affaire
+admet plusieurs solutions. Le générateur garantit ces deux propriétés à la construction, et un
+second programme, écrit indépendamment, les revérifie par force brute sur les trente affaires.
+
+Le niveau dit quel raisonnement il faut :
+
+- **Facile** : chaque déduction découle de la précédente. La règle de la victime ne sert qu'à
+  nommer le coupable.
+- **Moyen** : cela ne suffit plus. Il faut aussi raisonner sur la pièce de la victime, ou sur deux
+  personnes à la fois.
+- **Difficile** : par moments, il faut supposer quelqu'un sur une case et constater que cela ne
+  tient pas. Une à trois suppositions bien choisies suffisent, jamais l'une dans l'autre.
 
 ## Le jeu en images
 
@@ -170,13 +178,16 @@ s'asseoir sur une chaise, s'allonger sur un lit, se tenir sur un tapis.
 
 - **`app/`** : l'application, écrite en [Flutter](https://flutter.dev). Le plan et son mobilier
   sont dessinés à la main dans un `CustomPainter`, les règles vivent à part de l'interface, et
-  89 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
+  120 tests rejouent entre autres des enquêtes entières, de l'accueil à l'affaire suivante.
 - **`gen.mjs`** : le générateur d'affaires. Il tire un plan, un mobilier et une solution, rédige
   les témoignages qui la décrivent, puis retire tous ceux dont on peut se passer sans que la
-  solution cesse d'être unique. `node gen.mjs --app
-  app/assets/puzzles.json` réécrit les trente affaires de l'application.
+  solution cesse d'être unique. `node gen.mjs --app app/assets/puzzles.json` réécrit les trente
+  affaires de l'application ; avec `--reclue` au lieu de `--app`, il garde les plans et les
+  solutions et ne refait que les témoignages.
+- **`logic.mjs`** : le raisonnement d'un joueur, dont le générateur se sert pour mesurer la
+  difficulté d'une affaire.
 - **`verify.py`** : le contre-expert. Il ne partage aucune ligne avec le générateur et reprend
-  chaque affaire par force brute : une seule solution, un seul coupable.
+  chaque affaire par force brute : une seule solution, un seul coupable, aucun témoignage en trop.
 - **`.github/workflows/app.yml`** : l'intégration continue. À chaque modification, elle analyse
   et teste l'application, puis la compile pour Android et pour iOS sur les machines de GitHub,
   gratuites pour un dépôt public.

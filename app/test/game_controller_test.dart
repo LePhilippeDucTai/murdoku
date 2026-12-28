@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sans_alibi/data/store.dart';
 import 'package:sans_alibi/game/game_controller.dart';
+import 'package:sans_alibi/model/progress.dart';
 import 'package:sans_alibi/model/puzzle.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -216,6 +217,20 @@ void main() {
     expect(reopened.struck, {0});
     expect(reopened.seconds, 1);
     expect(reopened.history, hasLength(2));
+  });
+
+  test('new clues for a case release the struck ones and keep the board', () {
+    final save = CaseProgress()
+      ..positions = {0: z.solution[0]}
+      ..struck = {0, 2}
+      ..matchClues(['Clues of an earlier version.']);
+    // matchClues has just dropped them: strike them again, as the player had.
+    save.struck = {0, 2};
+
+    final updated = CaseProgress.decode(save.encode())!
+      ..matchClues(z.clues.map((c) => c.text));
+    expect(updated.struck, isEmpty);
+    expect(updated.positions, {0: z.solution[0]});
   });
 
   test('starting a case again wipes it', () {

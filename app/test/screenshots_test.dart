@@ -115,6 +115,7 @@ String _save(
     ..checks = 2
     ..solved = solved
     ..marks = {...marks}
+    ..matchClues(z.clues.map((c) => c.text))
     ..struck = {...struck};
   for (var i = 0; i < placed; i++) {
     p.positions[i] = z.solution[i];
@@ -181,6 +182,7 @@ void main() {
             c.type == ClueType.room ||
             c.type == ClueType.next ||
             c.type == ClueType.on,
+        2, // after the two that are struck
       );
       final clue = find
           .textContaining(
@@ -269,7 +271,11 @@ void main() {
   testWidgets('at night', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    final z = all[14];
+    // A statement about two people, neither of them placed yet, cannot be drawn.
+    bool undrawn(Clue c) => c.q != null && c.p > 2 && c.q! > 2;
+    final z = all.firstWhere(
+      (z) => z.level == Level.medium && z.clues.any(undrawn),
+    );
     await _start(tester, pixel, {
       'seenRules': true,
       'case.1': _save(all[0], placed: 5, solved: true),
@@ -279,9 +285,8 @@ void main() {
     await _shot(tester, dir, 'night-home');
     await tester.tap(find.text('Reprendre'));
     await tester.pumpAndSettle();
-    // A statement about two people, neither of them placed yet, cannot be drawn.
-    final pair = z.clues.indexWhere((c) => c.q != null && c.p > 2 && c.q! > 2);
-    final clue = find.textContaining(z.clues[pair].text, findRichText: true);
+    final pair = z.clues.firstWhere(undrawn);
+    final clue = find.textContaining(pair.text, findRichText: true);
     await tester.ensureVisible(clue);
     await tester.pumpAndSettle();
     await tester.tap(clue);
